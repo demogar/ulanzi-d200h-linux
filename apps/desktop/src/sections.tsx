@@ -206,7 +206,7 @@ function NameCard({ status, notify }: { status?: Status; notify: Notify }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = useMutation({ mutationFn: (display_name: string) => api.saveSettings({ display_name }), onSuccess: (data) => { qc.invalidateQueries({ queryKey: ['status'] }); setDraft(null); notify(data.display_name ? t('settings.name.saved', { name: data.display_name }) : t('settings.name.cleared')); }, onError: (e: Error) => notify(e.message) });
   const commit = () => { if (draft !== null && draft.trim() !== saved) save.mutate(draft.trim()); else setDraft(null); };
-  return <div className="card"><div className="eyebrow">{t('settings.name')}</div>
+  return <div className="card"><div className="eyebrow">{t('settings.name.eyebrow')}</div>
     <p className="muted-text">{t('settings.name.text')}</p>
     <input className="input" maxLength={40} value={draft ?? saved} placeholder={t('settings.name.placeholder')} disabled={save.isPending} aria-label={t('settings.name')} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setDraft(null); }} />
   </div>;
