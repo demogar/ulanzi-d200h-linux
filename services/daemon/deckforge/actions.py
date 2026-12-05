@@ -65,13 +65,13 @@ def validate_keys(keys: Any) -> list[str]:
     if not isinstance(keys, list) or not 1 <= len(keys) <= 4 or any(
             not isinstance(k, str) or (k.lower() not in ALLOWED_KEY_NAMES and not (len(k) == 1 and k.isascii() and k.isalnum()))
             for k in keys):
-        raise ActionError("Combinação de teclas inválida.")
+        raise ActionError("Invalid key combination.")
     return keys
 
 
 def _validate_argv(argv: Any) -> list[str]:
     if not isinstance(argv, list) or not argv or len(argv) > 32 or any(not isinstance(a, str) or not a or len(a) > 2048 or "\0" in a for a in argv):
-        raise ActionError("Comando inválido; informe um vetor de argumentos.")
+        raise ActionError("Invalid command; provide an argument list.")
     return argv
 
 
@@ -85,25 +85,25 @@ def _url_argv(kind: str, argv: list[str]) -> list[str]:
 
 def _validate_text(text: Any) -> str:
     if not isinstance(text, str) or not text or len(text) > MAX_TEXT or "\0" in text:
-        raise ActionError(f"Informe um texto de 1 a {MAX_TEXT} caracteres.")
+        raise ActionError(f"Enter text of 1 to {MAX_TEXT} characters.")
     return text
 
 
 def _validate_steps(steps: Any) -> list[dict[str, Any]]:
     if not isinstance(steps, list) or not 1 <= len(steps) <= MAX_STEPS:
-        raise ActionError(f"Uma multi-ação precisa de 1 a {MAX_STEPS} passos.")
+        raise ActionError(f"A multi-action needs 1 to {MAX_STEPS} steps.")
     result = []
     for index, step in enumerate(steps, 1):
         action = step.get("action") if isinstance(step, dict) else None
         delay = step.get("delay_ms", 0) if isinstance(step, dict) else 0
         if not isinstance(action, dict) or action.get("type") not in _STEP_TYPES:
-            raise ActionError(f"Passo {index}: use atalho, aplicativo, comando ou texto.")
+            raise ActionError(f"Step {index}: use a shortcut, app, command or text.")
         if not isinstance(delay, int) or not 0 <= delay <= 10_000:
-            raise ActionError(f"Passo {index}: o atraso deve ficar entre 0 e 10000 ms.")
+            raise ActionError(f"Step {index}: the delay must be between 0 and 10000 ms.")
         try:
             clean = normalize_action({"type": action["type"], **{k: action[k] for k in _ACTION_FIELDS[action["type"]] if k in action}})
         except ActionError as exc:
-            raise ActionError(f"Passo {index}: {exc}") from exc
+            raise ActionError(f"Step {index}: {exc}") from exc
         result.append({"action": clean, "delay_ms": delay})
     return result
 
@@ -112,7 +112,7 @@ def normalize_action(config: dict[str, Any]) -> dict[str, Any]:
     """Validate an action for storage and drop fields that belong to other types."""
     kind = config.get("type")
     if kind not in ACTION_TYPES:
-        raise ActionError("Tipo de ação não suportado.")
+        raise ActionError("Unsupported action type.")
     other_fields = set().union(*_ACTION_FIELDS.values()) - _ACTION_FIELDS[kind]
     result = {key: value for key, value in config.items() if key not in other_fields}
     if kind == "keys":
@@ -126,11 +126,11 @@ def normalize_action(config: dict[str, Any]) -> dict[str, Any]:
     elif kind == "profile":
         target = result.get("profile")
         if not isinstance(target, str) or not target or len(target) > 64:
-            raise ActionError("Escolha o perfil de destino (ou próximo/anterior).")
+            raise ActionError("Choose the target profile (or next/previous).")
     elif kind == "page":
         target = result.get("page")
         if not isinstance(target, str) or not target or len(target) > 64:
-            raise ActionError("Escolha a página de destino (ou voltar, início, próxima, anterior).")
+            raise ActionError("Choose the target page (or back, home, next, previous).")
     return result
 
 
@@ -154,14 +154,14 @@ def _shortcut_command(keys: list[str], session_type: str | None = None, env: Map
 def _ydotool_codes(keys: list[str]) -> list[int]:
     codes = [_EVDEV_KEYCODES.get(key.lower()) for key in keys]
     if any(code is None for code in codes):
-        raise ActionError("Esta tecla não tem código Linux compatível com ydotool.")
+        raise ActionError("This key has no Linux key code supported by ydotool.")
     return codes  # type: ignore[return-value]
 
 
 def _ydotool_shortcut_command(keys: list[str], executable: str | None = None) -> list[str]:
     executable = executable or shutil.which("ydotool")
     if not executable:
-        raise ActionError("Instale ydotool e ative o serviço DeckForge de entrada Wayland.")
+        raise ActionError("Install ydotool and enable the DeckForge Wayland input service.")
     codes = _ydotool_codes(keys)
     modifiers, target = codes[:-1], codes[-1]
     sequence = [*(f"{code}:1" for code in modifiers), f"{target}:1", f"{target}:0",
@@ -210,13 +210,13 @@ def _run_shortcut(command: list[str], keys: list[str], env: Mapping[str, str]) -
         completed = subprocess.run(command, timeout=5, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, env=run_env, check=False)
         if completed.returncode != 0:
-            failure = _output_detail(completed.stdout, completed.stderr) or f"código de saída {completed.returncode}"
+            failure = _output_detail(completed.stdout, completed.stderr) or f"exit code {completed.returncode}"
     except subprocess.CalledProcessError as exc:
         failure = _output_detail(exc.stdout, exc.stderr) or str(exc)
     except (OSError, subprocess.TimeoutExpired) as exc:
         failure = str(exc)
     if failure is None:
-        return f"Atalho {combo} enviado via {backend}"
+        return f"Shortcut {combo} sent via {backend}"
     # A timeout or a crash may leave modifiers pressed on the virtual device.
     _release_keys(backend, command[0], keys, run_env)
     if backend == "wtype":
@@ -227,11 +227,11 @@ def _run_shortcut(command: list[str], keys: list[str], env: Mapping[str, str]) -
         if ydotool and socket_ready(ydotool_socket(env)):
             return _run_shortcut(_ydotool_shortcut_command(keys, ydotool), keys, env)
         if "gnome" in env.get("XDG_CURRENT_DESKTOP", "").lower():
-            raise ActionError("Atalho não enviado: este GNOME Wayland recusou wtype. Execute `sudo ./scripts/setup-wayland-input.sh` e reinicie o DeckForge.")
-        raise ActionError(f"O compositor recusou o atalho {combo}: {failure}")
+            raise ActionError("Shortcut not sent: GNOME Wayland rejected wtype. Run `sudo ./scripts/setup-wayland-input.sh` and restart DeckForge.")
+        raise ActionError(f"The compositor rejected the shortcut {combo}: {failure}")
     if backend == "ydotool":
-        raise ActionError(f"ydotool não conseguiu enviar {combo} (teclas liberadas). Confira /dev/uinput e o serviço deckforge-ydotoold: {failure}")
-    raise ActionError(f"{backend} não enviou o atalho {combo}: {failure}")
+        raise ActionError(f"ydotool could not send {combo} (keys released). Check /dev/uinput and the deckforge-ydotoold service: {failure}")
+    raise ActionError(f"{backend} did not send the shortcut {combo}: {failure}")
 
 
 def _is_shell_command(executable: str, argv: list[str]) -> bool:
@@ -274,29 +274,29 @@ def _log_tail(offset: int) -> str:
 def _launch(kind: str, argv: list[str], env: Mapping[str, str], check_seconds: float) -> str:
     argv = _url_argv(kind, argv)
     exe = shutil.which(argv[0])
-    if not exe: raise ActionError(f"Executável não encontrado: {argv[0]}")
+    if not exe: raise ActionError(f"Executable not found: {argv[0]}")
     if _is_shell_command(exe, argv):
-        raise ActionError("Execução via shell requer uma ação dedicada; este build aceita apenas argv direto.")
+        raise ActionError("Running through a shell needs a dedicated action; this build only accepts a direct argv.")
     log = _open_action_log()
     offset = log.tell() if log else 0
     try:
         proc = subprocess.Popen([exe, *argv[1:]], stdin=subprocess.DEVNULL, stdout=log or subprocess.DEVNULL,
                                 stderr=log or subprocess.DEVNULL, start_new_session=True, close_fds=True, env=dict(env))
     except OSError as exc:
-        raise ActionError(f"Não foi possível iniciar {argv[0]}: {exc}") from exc
+        raise ActionError(f"Could not start {argv[0]}: {exc}") from exc
     finally:
         if log: log.close()
     name = os.path.basename(argv[0])
     try:
         code = proc.wait(timeout=check_seconds)
     except subprocess.TimeoutExpired:
-        return f"{name} iniciado (PID {proc.pid}, em execução)"
+        return f"{name} started (PID {proc.pid}, running)"
     if code != 0:
         detail = _log_tail(offset)
-        raise ActionError(f"{name} terminou com código {code}{': ' + detail if detail else ''}")
+        raise ActionError(f"{name} exited with code {code}{': ' + detail if detail else ''}")
     if name == "xdg-open" and len(argv) > 1:
-        return f"xdg-open entregou {argv[1]} ao aplicativo padrão (código 0)"
-    return f"{name} concluído (código 0)"
+        return f"xdg-open handed {argv[1]} to the default app (code 0)"
+    return f"{name} finished (code 0)"
 
 
 def _type_text(text: str, env: Mapping[str, str]) -> str:
@@ -310,7 +310,7 @@ def _type_text(text: str, env: Mapping[str, str]) -> str:
     if backend == "ydotool":
         # ydotool maps characters to US-layout key codes; it cannot type accents.
         if any(ord(char) > 126 or (ord(char) < 32 and char not in "\n\t") for char in text):
-            raise ActionError("O ydotool digita apenas caracteres ASCII (sem acentos nem emoji).")
+            raise ActionError("ydotool can only type ASCII characters (no accents or emoji).")
         run_env["YDOTOOL_SOCKET"] = str(ydotool_socket(env))
         command = [executable, "type", "-d", "6", "-H", "6", "-f", "-"]
     elif backend == "wtype":
@@ -320,13 +320,13 @@ def _type_text(text: str, env: Mapping[str, str]) -> str:
     try:
         completed = subprocess.run(command, input=text.encode("utf-8"), timeout=5 + len(text) * 0.05,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=run_env, check=False)
-        failure = None if completed.returncode == 0 else (_output_detail(completed.stdout, completed.stderr) or f"código {completed.returncode}")
+        failure = None if completed.returncode == 0 else (_output_detail(completed.stdout, completed.stderr) or f"code {completed.returncode}")
     except (OSError, subprocess.TimeoutExpired) as exc:
         failure = str(exc)
     if failure:
         _release_keys(backend, executable, ["shift", "ctrl", "alt"], run_env)
-        raise ActionError(f"{backend} não digitou o texto: {failure}")
-    return f"Texto digitado via {backend} ({len(text)} caracteres)"
+        raise ActionError(f"{backend} did not type the text: {failure}")
+    return f"Text typed via {backend} ({len(text)} characters)"
 
 
 def _run_multi(steps: list[dict[str, Any]], env: Mapping[str, str], launch_check: float) -> str:
@@ -338,8 +338,8 @@ def _run_multi(steps: list[dict[str, Any]], env: Mapping[str, str], launch_check
         try:
             done.append(execute_action(step["action"], env=env, launch_check=launch_check))
         except ActionError as exc:
-            raise ActionError(f"Passo {index} de {len(steps)} falhou ({len(done)} executados antes): {exc}") from exc
-    return f"Multi-ação: {len(done)} passos executados — " + "; ".join(done)
+            raise ActionError(f"Step {index} of {len(steps)} failed ({len(done)} ran before it): {exc}") from exc
+    return f"Multi-action: {len(done)} steps run — " + "; ".join(done)
 
 
 def execute_action(action: dict[str, Any], *, env: Mapping[str, str] | None = None,
@@ -362,5 +362,5 @@ def execute_action(action: dict[str, Any], *, env: Mapping[str, str] | None = No
     if kind == "multi":
         return _run_multi(action.get("steps"), env, launch_check)
     if kind == "none":
-        return "Sem ação configurada (somente exibição)"
-    raise ActionError("Tipo de ação não suportado.")
+        return "No action configured (display only)"
+    raise ActionError("Unsupported action type.")

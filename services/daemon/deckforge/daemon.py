@@ -40,7 +40,7 @@ _STATS_REFRESH_SECONDS = 4.0
 # While the host sleeps the dock gets no keep-alive and may fall back to its
 # factory screen without re-enumerating; the profile is sent again on resume.
 _RESUME_GAP_SECONDS = 2.0
-_RESUME_REASON = "retomada após suspensão"
+_RESUME_REASON = "resume from suspend"
 # Two touches on the wide display within this window are a double tap. While a
 # double-tap action exists, a single touch waits this long before running.
 _DOUBLE_TAP_SECONDS = 0.4
@@ -130,16 +130,16 @@ def switch_profile(store: ProfileStore, target: str) -> str:
     """Activate a profile by id, or the next/previous one in the profile list (pages)."""
     profiles = sorted(store.profiles(), key=lambda p: (p["created_at"] or "", p["id"]))
     if not profiles:
-        raise ActionError("Nenhum perfil cadastrado.")
+        raise ActionError("No profiles exist.")
     if target in {"next", "previous"}:
         current = next((i for i, p in enumerate(profiles) if p["active"]), 0)
         chosen = profiles[(current + (1 if target == "next" else -1)) % len(profiles)]
     else:
         chosen = next((p for p in profiles if p["id"] == target), None)
         if chosen is None:
-            raise ActionError("O perfil de destino não existe mais.")
+            raise ActionError("The target profile no longer exists.")
     store.activate_profile(chosen["id"])
-    return f"Perfil ativo: {chosen['name']}"
+    return f"Active profile: {chosen['name']}"
 
 
 def switch_page(store: ProfileStore, target: str) -> str:
@@ -148,7 +148,7 @@ def switch_page(store: ProfileStore, target: str) -> str:
         page = store.navigate_page(target)
     except ValueError as exc:
         raise ActionError(str(exc)) from None
-    return f"Página: {page['name']}"
+    return f"Page: {page['name']}"
 
 
 def run_action(store: ProfileStore, slot: str, source: str,
@@ -160,23 +160,23 @@ def run_action(store: ProfileStore, slot: str, source: str,
     """
     action = store.buttons().get(slot)
     if gesture == "double":
-        action = {"title": "toque duplo", **double_tap_action(action)}
-    title = (action or {}).get("title") or (action or {}).get("type") or "sem título"
+        action = {"title": "double tap", **double_tap_action(action)}
+    title = (action or {}).get("title") or (action or {}).get("type") or "untitled"
     if (not action and slot == "2_3") or (action and action.get("type") == "none"):
         # Display-only key (the wide display by default): a touch is not a failure.
-        message = f"{slot}: toque recebido; nenhuma ação configurada (somente exibição)"
+        message = f"{slot}: touch received; no action configured (display only)"
         store.log("input", message)
         return True, message
     if not action:
-        ok, message = False, f"O botão {slot} não tem ação configurada no perfil ativo"
+        ok, message = False, f"Key {slot} has no action configured in the active profile"
     else:
         try:
             if action.get("type") in {"profile", "page"}:
                 # The LCD shows the keys of one profile page; it is redrawn after a switch.
                 if action["type"] == "profile":
-                    ok, message, reason = True, switch_profile(store, action.get("profile", "")), "troca de perfil"
+                    ok, message, reason = True, switch_profile(store, action.get("profile", "")), "profile switch"
                 else:
-                    ok, message, reason = True, switch_page(store, action.get("page", "")), "troca de página"
+                    ok, message, reason = True, switch_page(store, action.get("page", "")), "page switch"
                 if on_layout_change is not None:
                     on_layout_change(reason)
             else:
@@ -213,10 +213,10 @@ class ActionDispatcher:
                     times.popleft()
                 if other != channel and other_slot == slot and times:
                     times.popleft()
-                    self.store.log("input", f"{slot}: {source} é o mesmo clique já recebido pelo canal {other}; ação não repetida")
+                    self.store.log("input", f"{slot}: {source} is the same press already received on the {other} channel; action not repeated")
                     return False
             self._unpaired.setdefault((channel, slot), deque()).append(now)
-        self.store.log("button", f"Botão físico recebido: {slot} ({source})")
+        self.store.log("button", f"Physical key received: {slot} ({source})")
         self.store.set_state("last_button", {"slot": slot, "source": source, "channel": channel, "at": time.time()})
         if slot == WIDE_KEY and double_tap_action(self.store.buttons().get(WIDE_KEY))["type"] != "none":
             return self._wide_touch(source)
@@ -233,7 +233,7 @@ class ActionDispatcher:
                 timer.start()
                 return True
             pending.cancel()
-        return self._enqueue(WIDE_KEY, f"{source}, toque duplo", "double")
+        return self._enqueue(WIDE_KEY, f"{source}, double tap", "double")
 
     def _single_touch_due(self, source: str) -> None:
         with self._lock:
@@ -246,7 +246,7 @@ class ActionDispatcher:
         try:
             self._queue.put_nowait((slot, source, gesture))
         except queue.Full:
-            self.store.log("error", f"Fila de ações cheia; o botão {slot} foi descartado")
+            self.store.log("error", f"Action queue full; key {slot} was dropped")
             return False
         return True
 
@@ -298,7 +298,7 @@ class LcdSyncWorker:
             except Exception:
                 enabled = True
             if not enabled:
-                self.store.log("sync", f"LCD ({reason}): envio automático desativado em Automação; o D200H fica no modo de macros de fábrica")
+                self.store.log("sync", f"LCD ({reason}): automatic upload turned off in Automation; the D200H stays in factory macro mode")
                 continue
             for delay in (0.0, *self._retry_delays):
                 # udev may still be applying hidraw permissions after a replug.
@@ -312,18 +312,18 @@ class LcdSyncWorker:
                 except (OSError, RuntimeError, ValueError) as exc:
                     last_error = exc
                     continue
-                slots = ", ".join(result.get("slots", result.get("keys", []))) or "perfil sem ícones (tela limpa)"
-                self.store.log("sync", f"LCD ({reason}): {result.get('frames')} quadros gravados na HID para {slots}; "
-                                       "o firmware não confirma a renderização")
+                slots = ", ".join(result.get("slots", result.get("keys", []))) or "profile without icons (blank screen)"
+                self.store.log("sync", f"LCD ({reason}): {result.get('frames')} frames written to HID for {slots}; "
+                                       "the firmware does not confirm rendering")
                 break
             else:
                 if reason == _RESUME_REASON:
                     # The dock is re-enumerating after the resume; the
                     # reconnection sends the profile again once it is back.
-                    self.store.log("sync", f"LCD ({reason}): D200H ainda indisponível ({last_error}); "
-                                           "o perfil será reenviado quando ele reconectar")
+                    self.store.log("sync", f"LCD ({reason}): D200H still unavailable ({last_error}); "
+                                           "the profile will be sent again when it reconnects")
                 else:
-                    self.store.log("error", f"Não foi possível reaplicar o perfil ao LCD ({reason}): {last_error}")
+                    self.store.log("error", f"Could not reapply the profile to the LCD ({reason}): {last_error}")
 
     def close(self, timeout: float = 5) -> None:
         self._stop.set()
@@ -382,13 +382,13 @@ class ControlChannel:
 
     def _send_keepalive(self) -> None:
         if not self.settings.get("host_mode"):
-            self._update_link(keepalive="disabled", message="Keep-alive desativado em Automação")
+            self._update_link(keepalive="disabled", message="Keep-alive turned off in Automation")
             return
         from .device import d200_write_target
         path, reason = d200_write_target()
         if not path:
             self._update_link(keepalive="unavailable", message=reason)
-            self._once(f"keepalive-blocked:{reason}", "error", f"Keep-alive do modo host indisponível: {reason}")
+            self._once(f"keepalive-blocked:{reason}", "error", f"Host mode keep-alive unavailable: {reason}")
             return
         from .lcd_sync import brightness_frame, clock_frame, small_window_payload, _send_frames
         from .render import display_settings
@@ -412,23 +412,23 @@ class ControlChannel:
                 _send_frames(path, *frames)
         except OSError as exc:
             self._update_link(keepalive="error", message=str(exc))
-            self._once(f"keepalive-error:{exc.errno}", "error", f"Falha ao enviar keep-alive ao D200H: {exc}")
+            self._once(f"keepalive-error:{exc.errno}", "error", f"Failed to send keep-alive to the D200H: {exc}")
             return
         if len(frames) > 1:
             self._brightness_sent = brightness
-            self.store.log("daemon", f"Brilho do LCD enviado: {brightness}% (o firmware não confirma o valor aplicado)")
+            self.store.log("daemon", f"LCD brightness sent: {brightness}% (the firmware does not confirm the applied value)")
         self._refresh_wide(path, display, metrics)
         from .render import firmware_draws_values
-        labels = {"clock": "relógio", "stats": "estatísticas do sistema", "image": "imagem personalizada"}
+        labels = {"clock": "clock", "stats": "system statistics", "image": "custom image"}
         if display["mode"] == "image":
-            drawn = "enviada pelo DeckForge"
+            drawn = "sent by DeckForge"
         elif not firmware_draws_values(display):
-            drawn = "desenhado pelo DeckForge"
+            drawn = "drawn by DeckForge"
         else:
-            drawn = ("valores do firmware sobre o fundo do DeckForge (sem reenviar imagens)"
-                     if display["renderer"] == "deckforge" else "desenhado pelo firmware")
+            drawn = ("firmware values over the DeckForge background (no image re-upload)"
+                     if display["renderer"] == "deckforge" else "drawn by the firmware")
         self._update_link(keepalive="ok", last_sent=time.time(), display=display["mode"], payload=payload.decode("ascii"),
-                          message=f"Keep-alive a cada 2 s; área larga: {labels[display['mode']]} {drawn}")
+                          message=f"Keep-alive every 2 s; wide display: {labels[display['mode']]} {drawn}")
 
     def _refresh_wide(self, path: str, display: dict[str, Any], metrics: dict[str, int] | None) -> None:
         """Redraw the DeckForge clock image when the minute changes.
@@ -452,13 +452,13 @@ class ControlChannel:
             if self._keepalive is None:
                 send_wide_image(path, png)
         except (OSError, RuntimeError, ValueError) as exc:
-            self._once(f"wide:{exc}", "error", f"Não foi possível atualizar a área larga: {exc}")
+            self._once(f"wide:{exc}", "error", f"Could not update the wide display: {exc}")
             return
         first = self._wide_key is None
         self._wide_key = key
         if first:
-            self.store.log("sync", f"Área larga: {'relógio' if display['mode'] == 'clock' else 'estatísticas'} desenhado pelo DeckForge "
-                                   "(sem a marca do firmware); atualizado automaticamente")
+            self.store.log("sync", f"Wide display: {'clock' if display['mode'] == 'clock' else 'statistics'} drawn by DeckForge "
+                                   "(without the firmware branding); updated automatically")
 
     def handle(self, report: bytes) -> None:
         from .lcd_sync import BUTTON_EVENT, DEVICE_INFO, HEARTBEAT, ZIP_ACK, parse_device_info, parse_frame
@@ -470,15 +470,15 @@ class ControlChannel:
             event = parse_button_report(report, strict=False)
             if event is None:
                 self._once(f"button:{bytes(report[8:12]).hex()}", "input",
-                           f"Evento de botão HID com formato desconhecido: {bytes(report[8:12]).hex()}")
+                           f"HID key event with unknown format: {bytes(report[8:12]).hex()}")
                 return
             if not event["pressed"]:
                 self._held.discard(event["slot"])
                 return
             now = time.monotonic()
             if now - self._opened_at < _STALE_REPORT_SECONDS:
-                self.store.log("input", f"Evento HID do slot {event['slot']} descartado: chegou ao reabrir a interface "
-                                        "(clique pendente de antes da conexão, não executado)")
+                self.store.log("input", f"HID event for slot {event['slot']} discarded: it arrived as the interface was reopened "
+                                        "(a press pending from before the connection, not run)")
                 return
             # A repeated press report without a release in between is the same
             # touch. After a release, a quick second press is real (double tap).
@@ -487,19 +487,19 @@ class ControlChannel:
                 return
             self._held.add(event["slot"])
             self._last_press[event["slot"]] = now
-            source = "toque na área larga (slot HID 13)" if event["slot"] == 13 else f"evento HID do slot {event['slot']}"
+            source = "wide display touch (HID slot 13)" if event["slot"] == 13 else f"HID event for slot {event['slot']}"
             self.dispatcher.submit(event["key"], source, channel="hid")
         elif command == DEVICE_INFO:
             info = parse_device_info(payload)
             self.store.set_state("device_info", {**info, "at": time.time()})
             self._once(f"info:{sorted(info.items())}", "daemon",
-                       f"D200H em modo host: {info.get('DeviceType', 'D200')} firmware {info.get('Dversion', '?')}, "
+                       f"D200H in host mode: {info.get('DeviceType', 'D200')} firmware {info.get('Dversion', '?')}, "
                        f"hardware {info.get('HardwareVersion', '?')}")
             self._update_link(force=True, host_mode=True)
         elif command == HEARTBEAT:
             self._update_link(last_heartbeat=time.time(), host_mode=True)
         elif command != ZIP_ACK:
-            self._once(f"cmd:{command}", "input", f"Quadro HID 0x{command:04X} recebido do D200H (não tratado)")
+            self._once(f"cmd:{command}", "input", f"HID frame 0x{command:04X} received from the D200H (not handled)")
 
     def _run(self) -> None:
         while not self._stop.is_set():
@@ -526,8 +526,8 @@ class ControlChannel:
                     self.handle(report)
             except OSError as exc:
                 if exc.errno not in {errno.ENODEV, errno.ENOENT, errno.EIO, errno.ENXIO}:
-                    self._once(f"read:{exc.errno}", "error", f"Não foi possível ler a interface HID de controle {node['path']}: {exc}")
-                self._update_link(force=True, host_mode=False, keepalive="disconnected", message="Interface HID de controle fechada")
+                    self._once(f"read:{exc.errno}", "error", f"Could not read the HID control interface {node['path']}: {exc}")
+                self._update_link(force=True, host_mode=False, keepalive="disconnected", message="HID control interface closed")
             self._brightness_sent = None  # a replugged device needs the brightness again
             self._wide_key = None
             self._stop.wait(1)
@@ -561,7 +561,7 @@ class _Reporter:
         if time.monotonic() - first >= _SETTLE_SECONDS:
             self.capture(state, message, kind, **extra)
         else:
-            self.capture("waiting", "D200H detectado; aguardando as interfaces USB estabilizarem", "device")
+            self.capture("waiting", "D200H detected; waiting for the USB interfaces to settle", "device")
 
     def clear(self) -> None:
         self._since.clear()
@@ -579,36 +579,36 @@ def _keyboard_session(store: ProfileStore, node: str, profile: dict[str, str], r
     def on_ready():
         nonlocal opened
         opened = True
-        verb = "retomada após reconexão" if reconnect else "ativa"
-        reporter.capture("active", f"Captura de macros {verb} ({profile['profile']}) em {node}; teclado isolado com EVIOCGRAB",
+        verb = "resumed after reconnecting" if reconnect else "active"
+        reporter.capture("active", f"Macro capture {verb} ({profile['profile']}) on {node}; keyboard isolated with EVIOCGRAB",
                          node=node, profile=profile["profile"], mode=profile["mode"])
         # Start the LCD upload only after the grab, so no macro reaches the desktop meanwhile.
-        lcd.request("reconexão" if reconnect else "inicialização")
+        lcd.request("reconnect" if reconnect else "startup")
 
     try:
         with contextlib.closing(read_key_events(node, should_stop, grab=True, on_ready=on_ready)) as events:
             for event in events:
                 if event.get("dropped"):
-                    store.log("input", "O kernel descartou eventos do teclado do D200H; decoder reiniciado")
+                    store.log("input", "The kernel dropped D200H keyboard events; decoder reset")
                 elif event["value"] == 1 and (env_log_keys or settings.get("log_keys")):
-                    store.log("input", f"Tecla do D200 recebida: {event['key']} ({event['code']})")
+                    store.log("input", f"D200 key received: {event['key']} ({event['code']})")
                 slot = decoder.feed(event)
                 if slot:
                     dispatcher.submit(slot, decoder.last_match or "macro")
                 elif decoder.last_unmatched_command is not None:
-                    store.log("input", f"Macro do D200 sem mapeamento: {decoder.last_unmatched_command}")
+                    store.log("input", f"Unmapped D200 macro: {decoder.last_unmatched_command}")
                     decoder.last_unmatched_command = None
     except OSError as exc:
         if exc.errno == errno.EBUSY:
-            reporter.capture("error", f"Outro processo já isolou o teclado do D200H ({node}). Feche `deckforge listen --grab` "
-                                      "ou outro daemon DeckForge (`deckforge stop`).", "error", node=node)
+            reporter.capture("error", f"Another process already grabbed the D200H keyboard ({node}). Close `deckforge listen --grab` "
+                                      "or the other DeckForge daemon (`deckforge stop`).", "error", node=node)
         elif exc.errno in {errno.ENODEV, errno.ENOENT, errno.EIO, errno.ENXIO}:
-            reporter.capture("waiting", f"D200H desconectado ({node}); aguardando reconexão", "device")
+            reporter.capture("waiting", f"D200H disconnected ({node}); waiting for it to reconnect", "device")
         else:
-            reporter.capture("error", f"Teclado D200H não acessível em {node}: {exc}", "error", node=node)
+            reporter.capture("error", f"D200H keyboard not accessible at {node}: {exc}", "error", node=node)
     else:
         if not should_stop():
-            reporter.capture("waiting", f"A interface {node} foi fechada; procurando o D200H novamente", "device")
+            reporter.capture("waiting", f"Interface {node} was closed; looking for the D200H again", "device")
     return opened
 
 
@@ -628,11 +628,11 @@ def _run_loop(store: ProfileStore, intercept_keyboard: bool | None, should_stop:
             control.enable(profile["profile"] == "D200 2-interface")
         if not devices:
             reporter.clear()
-            reporter.capture("waiting", "Aguardando conexão do D200H (USB 2207:0019)", "device")
+            reporter.capture("waiting", "Waiting for the D200H (USB 2207:0019)", "device")
             _pause(1, should_stop)
             continue
         if profile["mode"] == "unavailable":
-            reporter.transient("topology", "error", f"Entrada física indisponível: {profile['reason']}")
+            reporter.transient("topology", "error", f"Physical input unavailable: {profile['reason']}")
             _pause(1, should_stop)
             continue
         keyboard_mode = (intercept_keyboard is True or
@@ -642,8 +642,8 @@ def _run_loop(store: ProfileStore, intercept_keyboard: bool | None, should_stop:
             nodes = keyboard_nodes()
             node = next((n for n in nodes if n["readable"]), None)
             if node is None:
-                problem = (f"Interface de teclado do D200H sem permissão de leitura ({nodes[0]['path']}); revise a regra udev"
-                           if nodes else "Interface de teclado do D200H não encontrada")
+                problem = (f"No read permission on the D200H keyboard interface ({nodes[0]['path']}); check the udev rule"
+                           if nodes else "D200H keyboard interface not found")
                 reporter.transient("keyboard", "error", problem)
                 _pause(1, should_stop)
                 continue
@@ -655,7 +655,7 @@ def _run_loop(store: ProfileStore, intercept_keyboard: bool | None, should_stop:
 
         node = next((n for n in control_nodes() if n["readable"]), None)
         if node is None:
-            reporter.transient("control", "error", "Interface HID de controle não acessível para captura de slots")
+            reporter.transient("control", "error", "HID control interface not accessible for slot capture")
             active_control_node = None
             _pause(1, should_stop)
             continue
@@ -663,19 +663,19 @@ def _run_loop(store: ProfileStore, intercept_keyboard: bool | None, should_stop:
         try:
             if active_control_node != node["path"]:
                 active_control_node = node["path"]
-                reporter.capture("active", f"Captura de slots ativa ({profile['profile']}) em {node['path']}",
+                reporter.capture("active", f"Slot capture active ({profile['profile']}) on {node['path']}",
                                  node=node["path"], profile=profile["profile"], mode=profile["mode"])
-                lcd.request("reconexão" if captured_before else "inicialização")
+                lcd.request("reconnect" if captured_before else "startup")
                 captured_before = True
             for event in read_events(node["path"], should_stop):
                 if not event["pressed"]: continue
                 now = time.monotonic()
                 if now - last_pressed.get(event["slot"], 0) < .25: continue
                 last_pressed[event["slot"]] = now
-                dispatcher.submit(event["key"], f"slot HID {event['slot']}", channel="hid")
+                dispatcher.submit(event["key"], f"HID slot {event['slot']}", channel="hid")
         except OSError as exc:
             active_control_node = None
-            reporter.capture("waiting", f"HID desconectado ou inacessível: {exc}", "device")
+            reporter.capture("waiting", f"HID disconnected or inaccessible: {exc}", "device")
             _pause(1, should_stop)
 
 
@@ -688,7 +688,7 @@ def run_forever(store: ProfileStore, intercept_keyboard: bool | None = None, par
         fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError as exc:
         lock_file.close()
-        raise RuntimeError("Já existe uma instância do daemon DeckForge para este usuário") from exc
+        raise RuntimeError("A DeckForge daemon is already running for this user") from exc
     mode = "auto" if intercept_keyboard is None else ("keyboard_macros" if intercept_keyboard else "vendor_hid")
     lock_file.seek(0)
     lock_file.truncate()
@@ -710,11 +710,11 @@ def run_forever(store: ProfileStore, intercept_keyboard: bool | None = None, par
         # Started by `deckforge serve`: never outlive it (covers SIGKILL of the
         # parent, where no cleanup code runs there).
         if not stopping.is_set() and parent_pid and os.getppid() != parent_pid:
-            reason.append(f"processo pai {parent_pid} encerrado")
+            reason.append(f"parent process {parent_pid} exited")
             stopping.set()
         return stopping.is_set()
 
-    store.log("daemon", f"DeckForge daemon iniciado (PID {os.getpid()}, modo {mode}, build {build_id()})")
+    store.log("daemon", f"DeckForge daemon started (PID {os.getpid()}, mode {mode}, build {build_id()})")
     store.reset_page()  # after a boot or restart the dock opens on the home page
     dispatcher = ActionDispatcher(store)
     lcd = LcdSyncWorker(store)
@@ -726,6 +726,6 @@ def run_forever(store: ProfileStore, intercept_keyboard: bool | None = None, par
         control.close(timeout=3)
         lcd.close(timeout=3)
         dispatcher.close(timeout=3)
-        store.set_state("capture", {"state": "stopped", "message": "Daemon encerrado", "pid": os.getpid(), "at": time.time()})
-        store.log("daemon", f"DeckForge daemon encerrado ({', '.join(reason) or 'fim do loop'})")
+        store.set_state("capture", {"state": "stopped", "message": "Daemon stopped", "pid": os.getpid(), "at": time.time()})
+        store.log("daemon", f"DeckForge daemon stopped ({', '.join(reason) or 'end of loop'})")
         lock_file.close()

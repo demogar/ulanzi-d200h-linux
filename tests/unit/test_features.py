@@ -116,7 +116,7 @@ class NewActions(unittest.TestCase):
         with patch("deckforge.session.shutil.which", side_effect=ydotool_only), \
              patch("deckforge.session.socket_ready", return_value=True), \
              patch("deckforge.actions.subprocess.run", return_value=OK) as run:
-            self.assertEqual(execute_action({"type": "keys", "keys": ["playpause"]}, env=GNOME), "Atalho playpause enviado via ydotool")
+            self.assertEqual(execute_action({"type": "keys", "keys": ["playpause"]}, env=GNOME), "Shortcut playpause sent via ydotool")
         self.assertEqual(run.call_args.args[0], ["/usr/bin/ydotool", "key", "164:1", "164:0"])
 
     def test_text_goes_through_stdin_and_ascii_is_enforced_for_ydotool(self):
@@ -133,9 +133,9 @@ class NewActions(unittest.TestCase):
         steps = [{"action": {"type": "command", "argv": ["true"]}, "delay_ms": 0},
                  {"action": {"type": "command", "argv": ["false"]}, "delay_ms": 10},
                  {"action": {"type": "command", "argv": ["true"]}, "delay_ms": 0}]
-        with self.assertRaisesRegex(ActionError, "Passo 2 de 3 falhou \\(1 executados antes\\)"):
+        with self.assertRaisesRegex(ActionError, "Step 2 of 3 failed \\(1 ran before it\\)"):
             execute_action({"type": "multi", "steps": steps})
-        self.assertIn("2 passos executados", execute_action({"type": "multi", "steps": [steps[0], steps[2]]}))
+        self.assertIn("2 steps run", execute_action({"type": "multi", "steps": [steps[0], steps[2]]}))
 
     def test_normalization_of_new_types(self):
         self.assertEqual(normalize_action({"type": "text", "text": "oi", "keys": ["a"]}), {"type": "text", "text": "oi"})
@@ -149,13 +149,13 @@ class ProfileSwitching(unittest.TestCase):
     def test_next_previous_and_explicit_profile_with_lcd_resync(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = ProfileStore(Path(tmp) / "p.sqlite3")
-            second = store.create_profile("Página 2")
+            second = store.create_profile("Page 2")
             store.save_button("0_4", {"type": "profile", "title": "Próxima", "profile": "next"})
             resynced = []
             ok, message = run_action(store, "0_4", "teste", on_layout_change=resynced.append)
-            self.assertEqual((ok, message, store.active_profile()["id"]), (True, "Perfil ativo: Página 2", second))
-            self.assertEqual(resynced, ["troca de perfil"])
-            self.assertIn("Meu primeiro perfil", switch_profile(store, "previous"))
+            self.assertEqual((ok, message, store.active_profile()["id"]), (True, "Active profile: Page 2", second))
+            self.assertEqual(resynced, ["profile switch"])
+            self.assertIn("My first profile", switch_profile(store, "previous"))
             with self.assertRaises(ActionError):
                 switch_profile(store, "inexistente")
 
@@ -238,7 +238,7 @@ class DeckForgeWideDisplay(unittest.TestCase):
                     self.assertEqual(len(uploads), 2)  # configuration changed
             finally:
                 channel.close()
-            self.assertIn("sem a marca do firmware", " ".join(e["message"] for e in store.recent_events(10)))
+            self.assertIn("without the firmware branding", " ".join(e["message"] for e in store.recent_events(10)))
 
     def test_background_image_fills_the_wide_display(self):
         import io

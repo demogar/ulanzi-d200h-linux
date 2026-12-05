@@ -225,7 +225,7 @@ class ActionTests(unittest.TestCase):
 
     def test_wayland_shortcut_reports_missing_backend(self):
         with patch("deckforge.actions.shutil.which", return_value=None):
-            with self.assertRaisesRegex(ActionError, "wtype ou ydotool"):
+            with self.assertRaisesRegex(ActionError, "wtype or ydotool"):
                 _shortcut_command(["ctrl", "c"], "wayland")
 
     def test_wayland_special_keys_use_xkb_names(self):
@@ -253,7 +253,7 @@ class ActionTests(unittest.TestCase):
              patch.dict("deckforge.actions.os.environ", {"XDG_SESSION_TYPE": "wayland", "XDG_CURRENT_DESKTOP": "GNOME"}), \
              patch("deckforge.actions.subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"", b"")) as run:
             result = execute_action({"type": "keys", "keys": ["super", "d"]})
-        self.assertEqual(result, "Atalho super+d enviado via ydotool")
+        self.assertEqual(result, "Shortcut super+d sent via ydotool")
         self.assertEqual(run.call_args.args[0], ["/usr/bin/ydotool", "key", "125:1", "32:1", "32:0", "125:0"])
 
     def test_gnome_wtype_rejection_explains_required_backend(self):
@@ -270,7 +270,7 @@ class ActionTests(unittest.TestCase):
             popen.return_value.wait.return_value = 0
             result = execute_action({"type": "app", "title": "GitHub",
                                      "argv": ["xdg-open", "https://github.com"]})
-        self.assertEqual(result, "xdg-open entregou https://github.com ao aplicativo padrão (código 0)")
+        self.assertEqual(result, "xdg-open handed https://github.com to the default app (code 0)")
         self.assertNotIn("shell", popen.call_args.kwargs)
         self.assertEqual(popen.call_args.args[0], ["/usr/bin/xdg-open", "https://github.com"])
 

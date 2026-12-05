@@ -25,37 +25,37 @@ SERVICE = "deckforge.service"
 LEGACY_SERVICE = "deckforge-daemon.service"
 
 def main():
-    parser = argparse.ArgumentParser(prog="deckforge", description="Gerencie o Ulanzi D200H no Linux")
+    parser = argparse.ArgumentParser(prog="deckforge", description="Manage the Ulanzi D200H on Linux")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("doctor", help="diagnóstico local somente leitura")
-    sub.add_parser("devices", help="listar dispositivos USB e interfaces HID")
-    listen = sub.add_parser("listen", help="capturar eventos em modo somente leitura")
-    listen.add_argument("--seconds", type=int, default=0, help="parar após N segundos; 0 mantém até Ctrl+C")
+    sub.add_parser("doctor", help="read-only local diagnostics")
+    sub.add_parser("devices", help="list USB devices and HID interfaces")
+    listen = sub.add_parser("listen", help="capture events in read-only mode")
+    listen.add_argument("--seconds", type=int, default=0, help="stop after N seconds; 0 runs until Ctrl+C")
     listen_mode = listen.add_mutually_exclusive_group()
-    listen_mode.add_argument("--raw", action="store_true", help="mostrar relatórios HID em hexadecimal para diagnóstico do protocolo")
-    listen_mode.add_argument("--keyboard", action="store_true", help="capturar eventos da interface de teclado do D200H")
-    listen.add_argument("--grab", action="store_true", help="isolar temporariamente o teclado do D200H para os atalhos não chegarem aos aplicativos; use somente com --keyboard")
-    diagnose = sub.add_parser("diagnose", help="criar relatório de diagnóstico")
-    diagnose.add_argument("--export", nargs="?", const="deckforge-diagnose.json", help="caminho de exportação JSON")
-    daemon = sub.add_parser("daemon", help="executar ações de perfil ao receber eventos físicos")
-    daemon.add_argument("--intercept-keyboard", action="store_true", default=None, help="forçar captura dos macros do teclado (modo automático é recomendado)")
+    listen_mode.add_argument("--raw", action="store_true", help="show raw HID reports in hex for protocol debugging")
+    listen_mode.add_argument("--keyboard", action="store_true", help="capture events from the D200H keyboard interface")
+    listen.add_argument("--grab", action="store_true", help="temporarily grab the D200H keyboard so its shortcuts do not reach apps; only with --keyboard")
+    diagnose = sub.add_parser("diagnose", help="create a diagnostics report")
+    diagnose.add_argument("--export", nargs="?", const="deckforge-diagnose.json", help="JSON export path")
+    daemon = sub.add_parser("daemon", help="run profile actions on physical key events")
+    daemon.add_argument("--intercept-keyboard", action="store_true", default=None, help="force keyboard macro capture (automatic mode is recommended)")
     daemon.add_argument("--parent-pid", type=int, default=None, help=argparse.SUPPRESS)
-    sub.add_parser("serve", help="iniciar editor, API local e daemon de ações")
-    sub.add_parser("app", help="abrir o editor e iniciar o daemon local de ações")
-    sub.add_parser("stop", help="parar somente os processos DeckForge do usuário atual")
-    sub.add_parser("restart", help="parar instâncias antigas e iniciar editor, API e daemon com o código atual "
-                                   "(pelo serviço systemd, se a inicialização automática estiver ativa)")
-    sub.add_parser("status", help="mostrar dispositivo, captura, backend de atalhos e última ação")
-    logs = sub.add_parser("logs", help="mostrar o histórico de eventos do DeckForge")
-    logs.add_argument("-n", "--lines", type=int, default=30, help="quantidade de eventos recentes")
-    logs.add_argument("-f", "--follow", action="store_true", help="acompanhar novos eventos até Ctrl+C")
-    online = sub.add_parser("online", help="permitir ou bloquear o editor online (ulanzi-d200h-linux.vercel.app) neste computador")
+    sub.add_parser("serve", help="start the editor, local API and action daemon")
+    sub.add_parser("app", help="open the editor and start the local action daemon")
+    sub.add_parser("stop", help="stop only the current user's DeckForge processes")
+    sub.add_parser("restart", help="stop old instances and start the editor, API and daemon with the current code "
+                                   "(through the systemd service if autostart is enabled)")
+    sub.add_parser("status", help="show device, capture, shortcut backend and last action")
+    logs = sub.add_parser("logs", help="show the DeckForge event log")
+    logs.add_argument("-n", "--lines", type=int, default=30, help="number of recent events")
+    logs.add_argument("-f", "--follow", action="store_true", help="follow new events until Ctrl+C")
+    online = sub.add_parser("online", help="allow or block the online editor (ulanzi-d200h-linux.vercel.app) on this computer")
     online.add_argument("state", nargs="?", choices=["on", "off", "status"], default="status")
-    trigger = sub.add_parser("trigger", help="executar a ação salva de uma posição sem usar o dispositivo (teste de software)")
-    trigger.add_argument("slot", choices=SLOTS, help="posição no formato linha_coluna, por exemplo 0_0")
+    trigger = sub.add_parser("trigger", help="run the saved action of a position without the device (software test)")
+    trigger.add_argument("slot", choices=SLOTS, help="position as row_column, for example 0_0")
     args = parser.parse_args()
     if args.command == "listen" and args.grab and not args.keyboard:
-        parser.error("--grab requer --keyboard")
+        parser.error("--grab requires --keyboard")
     if args.command == "devices":
         print(json.dumps(discover(), ensure_ascii=False, indent=2)); return
     if args.command == "doctor":
@@ -78,22 +78,22 @@ def main():
                 os.replace(temp_name, path)
             finally:
                 if os.path.exists(temp_name): os.unlink(temp_name)
-            print(f"Relatório salvo em {path}")
+            print(f"Report saved to {path}")
         else: print(rendered)
         return 0
     if args.command == "listen":
         nodes = [n for n in (keyboard_nodes() if args.keyboard else control_nodes()) if n["readable"]]
         if not nodes:
-            interface = "de teclado" if args.keyboard else "de controle HID"
-            print(f"Interface {interface} do D200H não acessível para leitura. Revise a regra udev e reconecte o dispositivo.", file=sys.stderr); return 2
+            interface = "keyboard" if args.keyboard else "HID control"
+            print(f"The D200H {interface} interface is not readable. Check the udev rule and reconnect the device.", file=sys.stderr); return 2
         if args.keyboard and daemon_status()["running"]:
-            print("Aviso: o daemon DeckForge está ativo e isola o teclado do D200H; esta captura não receberá teclas. Rode `deckforge stop` antes.", file=sys.stderr)
+            print("Warning: the DeckForge daemon is running and grabs the D200H keyboard; this capture will not receive keys. Run `deckforge stop` first.", file=sys.stderr)
         end = time.monotonic() + args.seconds if args.seconds else None
-        label = "teclado" if args.keyboard else "controle HID"
-        grab_note = " (isolado temporariamente)" if args.grab else ""
-        print(f"Captura somente leitura da interface {label}{grab_note} em {nodes[0]['path']}; Ctrl+C para parar.", flush=True)
+        label = "keyboard" if args.keyboard else "HID control"
+        grab_note = " (temporarily grabbed)" if args.grab else ""
+        print(f"Read-only capture of the {label} interface{grab_note} on {nodes[0]['path']}; Ctrl+C to stop.", flush=True)
         if args.grab:
-            print("Os atalhos do D200H não serão enviados aos aplicativos enquanto esta captura estiver aberta. Ctrl+C no teclado principal encerra e libera o dispositivo.", flush=True)
+            print("D200H shortcuts will not reach apps while this capture is open. Ctrl+C on the main keyboard stops it and releases the device.", flush=True)
         try:
             stop = (lambda: time.monotonic() >= end) if end else None
             if args.keyboard:
@@ -108,7 +108,7 @@ def main():
         except KeyboardInterrupt: pass
         except OSError as exc:
             if exc.errno == errno.EBUSY:
-                print("Outro processo já isolou o teclado do D200H (provavelmente o daemon DeckForge). Rode `deckforge stop` e tente novamente.", file=sys.stderr)
+                print("Another process already grabbed the D200H keyboard (probably the DeckForge daemon). Run `deckforge stop` and try again.", file=sys.stderr)
                 return 2
             raise
         return 0
@@ -143,15 +143,15 @@ def main():
         from .api import HOSTED_ORIGINS
         sites = ", ".join(sorted(HOSTED_ORIGINS))
         if store.settings()["online_editor"]:
-            print(f"Editor online PERMITIDO: {sites} pode configurar o D200H deste computador pela API local "
-                  "(127.0.0.1:8765). Para bloquear: deckforge online off")
+            print(f"Online editor ALLOWED: {sites} can configure this computer's D200H through the local API "
+                  "(127.0.0.1:8765). To block it: deckforge online off")
         else:
-            print(f"Editor online BLOQUEADO: {sites} só vê que o DeckForge está instalado. Para permitir: deckforge online on")
+            print(f"Online editor BLOCKED: {sites} can only see that DeckForge is installed. To allow it: deckforge online on")
         return 0
     if args.command == "trigger":
         store = ProfileStore()
-        ok, message = run_action(store, args.slot, "teste via `deckforge trigger`")
-        print(("OK: " if ok else "FALHOU: ") + message)
+        ok, message = run_action(store, args.slot, "test via `deckforge trigger`")
+        print(("OK: " if ok else "FAILED: ") + message)
         return 0 if ok else 1
 
 
@@ -172,8 +172,8 @@ def _start_service() -> int:
     """Start `deckforge serve` under systemd, so it outlives this terminal."""
     result = _systemctl("start", SERVICE, timeout=30)
     if result is None or result.returncode != 0:
-        detail = (result.stderr.strip() if result is not None else "") or "systemctl indisponível"
-        print(f"Não foi possível iniciar {SERVICE}: {detail}", file=sys.stderr)
+        detail = (result.stderr.strip() if result is not None else "") or "systemctl unavailable"
+        print(f"Could not start {SERVICE}: {detail}", file=sys.stderr)
         return 1
     deadline = time.monotonic() + 20
     running = None
@@ -186,14 +186,14 @@ def _start_service() -> int:
             break
         time.sleep(.25)
     if running is None:
-        print(f"{SERVICE} não respondeu em 127.0.0.1:8765. Veja `journalctl --user -u {SERVICE} -n 40`.", file=sys.stderr)
+        print(f"{SERVICE} did not answer on 127.0.0.1:8765. See `journalctl --user -u {SERVICE} -n 40`.", file=sys.stderr)
         return 1
     if running.get("build") != build_id():
-        print(f"Aviso: o serviço usa outra instalação do DeckForge (build {running.get('build') or 'desconhecido'}). "
-              "Rode ./scripts/enable-autostart.sh neste projeto para apontá-lo para este código.", file=sys.stderr)
-    print(f"DeckForge iniciado pelo systemd ({SERVICE}); ele volta sozinho a cada login.\n"
-          "Editor: http://127.0.0.1:8765 · eventos: `deckforge logs -f` · "
-          f"servidor: `journalctl --user -u {SERVICE} -f`", flush=True)
+        print(f"Warning: the service runs another DeckForge install (build {running.get('build') or 'unknown'}). "
+              "Run ./scripts/enable-autostart.sh in this project to point it at this code.", file=sys.stderr)
+    print(f"DeckForge started by systemd ({SERVICE}); it starts again on every login.\n"
+          "Editor: http://127.0.0.1:8765 · events: `deckforge logs -f` · "
+          f"server: `journalctl --user -u {SERVICE} -f`", flush=True)
     return 0
 
 
@@ -204,25 +204,25 @@ def _stop() -> int:
         _systemctl("stop", unit)
     processes = find_processes()
     for item in processes:
-        print(f"Encerrando PID {item['pid']} (deckforge {item['role']})", flush=True)
+        print(f"Stopping PID {item['pid']} (deckforge {item['role']})", flush=True)
     result = terminate([item["pid"] for item in processes])
     for pid in result["killed"]:
-        print(f"PID {pid} não respondeu ao SIGTERM em 5 s e foi finalizado com SIGKILL.", flush=True)
+        print(f"PID {pid} did not answer SIGTERM within 5 s and was killed with SIGKILL.", flush=True)
     problems = []
     if result["remaining"]:
-        problems.append(f"PID(s) ainda ativos: {', '.join(map(str, result['remaining']))}")
+        problems.append(f"PID(s) still running: {', '.join(map(str, result['remaining']))}")
     if daemon_status()["running"]:
-        problems.append("o lock do daemon continua ocupado")
+        problems.append("the daemon lock is still held")
     deadline = time.monotonic() + 2
     while port_in_use() and time.monotonic() < deadline:
         time.sleep(.1)
     if port_in_use():
-        problems.append("a porta 127.0.0.1:8765 continua ocupada por outro processo (confira com `ss -ltnp 'sport = :8765'`)")
+        problems.append("port 127.0.0.1:8765 is still used by another process (check with `ss -ltnp 'sport = :8765'`)")
     if problems:
-        print("DeckForge não foi totalmente encerrado: " + "; ".join(problems) + ".", file=sys.stderr, flush=True)
+        print("DeckForge did not fully stop: " + "; ".join(problems) + ".", file=sys.stderr, flush=True)
         return 1
-    print("Processos DeckForge do usuário encerrados; porta 8765 e lock do daemon livres." if processes
-          else "Nenhum processo DeckForge ativo; porta 8765 e lock do daemon livres.", flush=True)
+    print("DeckForge processes of this user stopped; port 8765 and the daemon lock are free." if processes
+          else "No DeckForge process running; port 8765 and the daemon lock are free.", flush=True)
     return 0
 
 
@@ -230,20 +230,20 @@ def _serve(open_browser: bool) -> int:
     try:
         import uvicorn
     except ImportError:
-        print("Instale dependências com `python -m pip install -e .`", file=sys.stderr); return 2
+        print("Install the dependencies with `python -m pip install -e .`", file=sys.stderr); return 2
     current_build = build_id()
     running_api = api_status()
     if running_api is not None:
         if running_api.get("build") == current_build:
-            print("DeckForge já está atendendo em http://127.0.0.1:8765.", flush=True)
+            print("DeckForge is already serving on http://127.0.0.1:8765.", flush=True)
             if open_browser:
                 webbrowser.open("http://127.0.0.1:8765")
             return 0
-        print(f"Uma instância antiga do DeckForge (PID {running_api.get('pid', 'desconhecido')}) está atendendo em 8765. "
-              "Rode `deckforge restart` para substituí-la pelo código atual.", file=sys.stderr)
+        print(f"An old DeckForge instance (PID {running_api.get('pid', 'unknown')}) is serving on 8765. "
+              "Run `deckforge restart` to replace it with the current code.", file=sys.stderr)
         return 2
     if port_in_use():
-        print("A porta 127.0.0.1:8765 está ocupada por outro processo. Rode `deckforge stop` ou confira `ss -ltnp 'sport = :8765'`.", file=sys.stderr)
+        print("Port 127.0.0.1:8765 is used by another process. Run `deckforge stop` or check `ss -ltnp 'sport = :8765'`.", file=sys.stderr)
         return 2
 
     child = None
@@ -253,16 +253,16 @@ def _serve(open_browser: bool) -> int:
         running_mode = current.get("mode")
         compatible = running_mode == "auto" or running_mode == expected
         if current.get("build") == current_build and compatible:
-            print(f"Usando daemon DeckForge ativo (PID {current.get('pid')}, modo {running_mode}).", flush=True)
+            print(f"Using the running DeckForge daemon (PID {current.get('pid')}, mode {running_mode}).", flush=True)
         else:
             # An outdated or incompatible daemon would keep the keyboard grabbed
             # with old code; replace it instead of silently reusing it.
             pid = current.get("pid")
-            print(f"Substituindo daemon antigo (PID {pid}, build {current.get('build') or 'desconhecido'}).", flush=True)
+            print(f"Replacing the old daemon (PID {pid}, build {current.get('build') or 'unknown'}).", flush=True)
             if isinstance(pid, int) and pid_alive(pid):
                 terminate([pid], grace=3)
             if daemon_status()["running"]:
-                print("O daemon antigo não liberou o lock. Rode `deckforge stop` e tente de novo.", file=sys.stderr)
+                print("The old daemon did not release the lock. Run `deckforge stop` and try again.", file=sys.stderr)
                 return 2
             current = {"running": False}
     if not current["running"]:
@@ -277,7 +277,7 @@ def _serve(open_browser: bool) -> int:
                                      stdin=subprocess.DEVNULL, stdout=daemon_log, stderr=subprocess.STDOUT,
                                      start_new_session=True, close_fds=True, preexec_fn=die_with_parent)
         except OSError as exc:
-            print(f"Não foi possível iniciar o daemon de ações: {exc}", file=sys.stderr)
+            print(f"Could not start the action daemon: {exc}", file=sys.stderr)
             return 2
         finally:
             daemon_log.close()
@@ -285,10 +285,10 @@ def _serve(open_browser: bool) -> int:
         while time.monotonic() < deadline and child.poll() is None and daemon_status().get("pid") != child.pid:
             time.sleep(.1)
         if child.poll() is not None or daemon_status().get("pid") != child.pid:
-            print(f"O daemon não iniciou (código {child.poll()}). Consulte {log_dir / 'daemon.log'}.", file=sys.stderr)
+            print(f"The daemon did not start (code {child.poll()}). See {log_dir / 'daemon.log'}.", file=sys.stderr)
             _stop_child(child)
             return 2
-        print(f"Daemon de ações iniciado (PID {child.pid}); logs em {log_dir / 'daemon.log'}.", flush=True)
+        print(f"Action daemon started (PID {child.pid}); logs in {log_dir / 'daemon.log'}.", flush=True)
 
     # uvicorn handles SIGTERM gracefully and then re-raises it with the handler
     # that was installed before it started. With the default handler the process
@@ -318,9 +318,9 @@ def _stop_child(child: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         pass
     if child.poll() is None:
-        print(f"Aviso: o daemon PID {child.pid} não encerrou.", file=sys.stderr, flush=True)
+        print(f"Warning: daemon PID {child.pid} did not stop.", file=sys.stderr, flush=True)
     else:
-        print(f"Daemon de ações PID {child.pid} encerrado.", flush=True)
+        print(f"Action daemon PID {child.pid} stopped.", flush=True)
 
 
 def _logs(lines: int, follow: bool) -> int:

@@ -68,7 +68,7 @@ class PersistenceTests(unittest.TestCase):
         save("1_2", type="command", title="Falha", argv=["false"])
         result = api.test_button("1_2", api.TestRequest())
         self.assertEqual((result["ok"], result["scheduled"]), (False, False))
-        self.assertIn("false terminou com código 1", result["message"])
+        self.assertIn("false exited with code 1", result["message"])
 
     def test_macro_table_matches_decoder(self):
         table = api.macros()

@@ -77,11 +77,11 @@ class RunActionTests(unittest.TestCase):
             store = make_store(tmp)
 
             def fail(_action):
-                raise ActionError("ydotool não conseguiu enviar")
+                raise ActionError("ydotool could not send")
             ok, message = run_action(store, "0_0", "macro calc", execute=fail)
             self.assertFalse(ok)
             self.assertEqual(events(store, "action"), [])
-            self.assertIn("ydotool não conseguiu enviar", events(store, "error")[-1]["message"])
+            self.assertIn("ydotool could not send", events(store, "error")[-1]["message"])
             self.assertFalse(store.get_state()["last_action"]["ok"])
 
     def test_missing_action_is_an_error(self):
@@ -90,7 +90,7 @@ class RunActionTests(unittest.TestCase):
             store.delete_button("2_2")
             ok, message = run_action(store, "2_2", "atalho Ctrl+C", execute=lambda a: "nunca")
             self.assertFalse(ok)
-            self.assertIn("não tem ação configurada", message)
+            self.assertIn("has no action configured", message)
 
 
 class DispatcherTests(unittest.TestCase):
@@ -148,8 +148,8 @@ class KeyboardCaptureTests(unittest.TestCase):
             self.assertTrue(opened)
             self.assertTrue(seen_grab["grab"])
             self.assertEqual(executed, [f"acao-{slot}" for slot in EXPECTED_SLOTS])
-            self.assertEqual(lcd.requests, ["inicialização"])
-            self.assertTrue(any(e["message"].startswith("Captura de macros ativa (D200 2-interface) em /dev/input/event28")
+            self.assertEqual(lcd.requests, ["startup"])
+            self.assertTrue(any(e["message"].startswith("Macro capture active (D200 2-interface) on /dev/input/event28")
                                 for e in events(store, "daemon")))
             # The stream ended (node closed): the published state no longer claims an active capture.
             self.assertEqual(store.get_state()["capture"]["state"], "waiting")
@@ -169,7 +169,7 @@ class KeyboardCaptureTests(unittest.TestCase):
                                              dispatcher, FakeLcd(), False, lambda: False)
             finally:
                 dispatcher.close()
-            self.assertIn("Outro processo já isolou", store.get_state()["capture"]["message"])
+            self.assertIn("Another process already grabbed", store.get_state()["capture"]["message"])
 
 
 class ReconnectTests(unittest.TestCase):
@@ -215,10 +215,10 @@ class ReconnectTests(unittest.TestCase):
             finally:
                 dispatcher.close()
             self.assertEqual(executed, ["GitHub", "Arquivos"])
-            self.assertEqual(lcd.requests, ["inicialização", "reconexão"])
+            self.assertEqual(lcd.requests, ["startup", "reconnect"])
             messages = [e["message"] for e in events(store)]
-            self.assertTrue(any("desconectado" in m for m in messages))
-            self.assertTrue(any("retomada após reconexão" in m for m in messages))
+            self.assertTrue(any("disconnected" in m for m in messages))
+            self.assertTrue(any("resumed after reconnecting" in m for m in messages))
             # No extra reader/worker threads were spawned by the reconnect.
             self.assertLessEqual(threading.active_count(), threads_before)
 
@@ -251,7 +251,7 @@ class ControlChannelTests(unittest.TestCase):
         self.channel._opened_at = _time.monotonic()  # interface just reopened
         self.channel.handle(hid_button(5))
         self.assertEqual(self.submitted, [])
-        self.assertIn("descartado", events(self.store, "input")[-1]["message"])
+        self.assertIn("discarded", events(self.store, "input")[-1]["message"])
         self.channel._opened_at = _time.monotonic() - 2
         self.channel.handle(hid_button(5))
         self.assertEqual(self.submitted, [("1_0", "hid")])
@@ -315,12 +315,12 @@ class LcdWorkerTests(unittest.TestCase):
 
             worker = LcdSyncWorker(store, sync=flaky, retry_delays=(.01, .01))
             try:
-                worker.request("reconexão")
+                worker.request("reconnect")
                 wait_for(lambda: any(e["kind"] == "sync" for e in events(store)))
             finally:
                 worker.close()
-            self.assertEqual(attempts, ["daemon:reconexão"] * 3)
-            self.assertIn("o firmware não confirma a renderização", events(store, "sync")[-1]["message"])
+            self.assertEqual(attempts, ["daemon:reconnect"] * 3)
+            self.assertIn("the firmware does not confirm rendering", events(store, "sync")[-1]["message"])
 
     def _worker_across_suspend(self, store, sync):
         """Start a worker, then advance the suspended-time clock as a 15 min sleep would."""
@@ -345,8 +345,8 @@ class LcdWorkerTests(unittest.TestCase):
                 wait_for(lambda: bool(events(store, "sync")))
             finally:
                 worker.close()
-            self.assertEqual(calls, ["daemon:retomada após suspensão"])
-            self.assertIn("LCD (retomada após suspensão): 4 quadros", events(store, "sync")[-1]["message"])
+            self.assertEqual(calls, ["daemon:resume from suspend"])
+            self.assertIn("LCD (resume from suspend): 4 frames", events(store, "sync")[-1]["message"])
 
     def test_dock_reconnecting_after_resume_is_not_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -360,7 +360,7 @@ class LcdWorkerTests(unittest.TestCase):
                 wait_for(lambda: bool(events(store, "sync")))
             finally:
                 worker.close()
-            self.assertIn("será reenviado quando ele reconectar", events(store, "sync")[-1]["message"])
+            self.assertIn("will be sent again when it reconnects", events(store, "sync")[-1]["message"])
             self.assertEqual(events(store, "error"), [])
 
     def test_disabled_host_mode_skips_upload(self):
@@ -370,7 +370,7 @@ class LcdWorkerTests(unittest.TestCase):
             calls = []
             worker = LcdSyncWorker(store, sync=lambda *a, **k: calls.append(1) or {})
             try:
-                worker.request("inicialização")
+                worker.request("startup")
                 wait_for(lambda: bool(events(store, "sync")))
             finally:
                 worker.close()

@@ -81,7 +81,7 @@ class ShortcutExecution(unittest.TestCase):
     def test_success_passes_the_resolved_socket_to_ydotool(self):
         with patch("deckforge.actions.subprocess.run", return_value=subprocess.CompletedProcess([], 0, b"", b"")) as run:
             message = execute_action({"type": "keys", "keys": ["ctrl", "shift", "t"]}, env=GNOME)
-        self.assertEqual(message, "Atalho ctrl+shift+t enviado via ydotool")
+        self.assertEqual(message, "Shortcut ctrl+shift+t sent via ydotool")
         self.assertEqual(run.call_args.args[0], ["/usr/bin/ydotool", "key", "29:1", "42:1", "20:1", "20:0", "42:0", "29:0"])
         self.assertEqual(run.call_args.kwargs["env"]["YDOTOOL_SOCKET"], "/run/user/1000/.ydotool_socket")
         self.assertNotIn("shell", run.call_args.kwargs)
@@ -110,29 +110,29 @@ class Launching(unittest.TestCase):
     """Real processes (no mocks): exit codes decide success."""
 
     def test_zero_exit_is_success(self):
-        self.assertEqual(execute_action({"type": "command", "argv": ["true"]}), "true concluído (código 0)")
+        self.assertEqual(execute_action({"type": "command", "argv": ["true"]}), "true finished (code 0)")
 
     def test_nonzero_exit_is_a_failure_with_output(self):
-        with self.assertRaisesRegex(ActionError, "código 3.*deckforge-test-output"):
+        with self.assertRaisesRegex(ActionError, "code 3.*deckforge-test-output"):
             execute_action({"type": "command", "argv": [
                 "python3", "-c", "import sys; print('deckforge-test-output', file=sys.stderr); sys.exit(3)"]})
 
     def test_long_running_program_is_reported_as_started(self):
         message = execute_action({"type": "command", "argv": ["sleep", "5"]}, launch_check=0.2)
-        self.assertRegex(message, r"sleep iniciado \(PID \d+, em execução\)")
+        self.assertRegex(message, r"sleep started \(PID \d+, running\)")
         pid = int(message.split("PID ")[1].split(",")[0])
         os.kill(pid, 15)
         os.waitpid(pid, 0)
 
     def test_missing_executable(self):
-        with self.assertRaisesRegex(ActionError, "Executável não encontrado"):
+        with self.assertRaisesRegex(ActionError, "Executable not found"):
             execute_action({"type": "app", "argv": ["deckforge-nao-existe"]})
 
     def test_xdg_open_failure_is_not_success(self):
         with patch("deckforge.actions.shutil.which", return_value="/usr/bin/xdg-open"), \
              patch("deckforge.actions.subprocess.Popen") as popen:
             popen.return_value.wait.return_value = 4
-            with self.assertRaisesRegex(ActionError, "xdg-open terminou com código 4"):
+            with self.assertRaisesRegex(ActionError, "xdg-open exited with code 4"):
                 execute_action({"type": "app", "argv": ["xdg-open", "https://github.com"]})
 
     def test_bare_url_opens_through_xdg_open_with_argv(self):

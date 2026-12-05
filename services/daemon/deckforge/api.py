@@ -55,14 +55,14 @@ def _origin_allowed(origin: str) -> bool:
 async def local_only(request: Request, call_next):
     host = (request.url.hostname or "").lower()
     if host not in {"127.0.0.1", "localhost", "::1"}:
-        return JSONResponse({"detail":"DeckForge API aceita apenas conexões locais"}, status_code=403)
+        return JSONResponse({"detail":"The DeckForge API only accepts local connections"}, status_code=403)
     origin = request.headers.get("origin")
     if origin and not _origin_allowed(origin):
-        return JSONResponse({"detail":"Origem não permitida"}, status_code=403)
+        return JSONResponse({"detail":"Origin not allowed"}, status_code=403)
     if origin in HOSTED_ORIGINS and request.method != "OPTIONS" and request.url.path != "/api/hello" \
             and not store.settings()["online_editor"]:
-        return JSONResponse({"detail": "O editor online ainda não foi permitido neste computador. Rode `deckforge online on` "
-                                       "ou ative em Configurações no editor local (http://127.0.0.1:8765).",
+        return JSONResponse({"detail": "The online editor is not allowed on this computer yet. Run `deckforge online on` "
+                                       "or turn it on in Settings in the local editor (http://127.0.0.1:8765).",
                              "code": "online_editor_disabled"}, status_code=403)
     # Browser preflights, UI assets and icon thumbnails (a library page shows
     # hundreds) are not API traffic and must not consume the safety budget.
@@ -74,7 +74,7 @@ async def local_only(request: Request, call_next):
         if now - window >= 60: window, count = now, 0
         if count >= 600:
             retry_after = max(1, int(60 - (now - window)))
-            return JSONResponse({"detail":"Limite local da API excedido; tente novamente em alguns segundos."}, status_code=429, headers={"Retry-After": str(retry_after)})
+            return JSONResponse({"detail":"Local API rate limit exceeded; try again in a few seconds."}, status_code=429, headers={"Retry-After": str(retry_after)})
         _requests[client] = (window, count + 1)
     response = await call_next(request)
     if request.method == "OPTIONS" and request.headers.get("access-control-request-private-network") == "true" and origin:
@@ -114,10 +114,10 @@ class ButtonConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_action(self):
-        if self.type not in ACTION_TYPES: raise ValueError("Tipo de ação inválido")
-        if self.type == "keys" and (not self.keys or len(self.keys) > 4): raise ValueError("Informe de uma a quatro teclas")
-        if self.type in {"app", "command"} and (not self.argv or len(self.argv) > 32): raise ValueError("Informe executável e argumentos")
-        if self.argv and any("\0" in item or len(item) > 2048 for item in self.argv): raise ValueError("Argumento inválido")
+        if self.type not in ACTION_TYPES: raise ValueError("Invalid action type")
+        if self.type == "keys" and (not self.keys or len(self.keys) > 4): raise ValueError("Enter one to four keys")
+        if self.type in {"app", "command"} and (not self.argv or len(self.argv) > 32): raise ValueError("Enter an executable and arguments")
+        if self.argv and any("\0" in item or len(item) > 2048 for item in self.argv): raise ValueError("Invalid argument")
         return self
 
     def stored(self) -> dict:
@@ -128,13 +128,13 @@ class ButtonConfig(BaseModel):
                 config["double_tap"] = _double_tap(config["double_tap"])
             return config
         except ActionError as exc:
-            raise HTTPException(422, f"{exc} Teclas aceitas: ctrl, alt, shift, super, tab, return, space, escape, F1–F12, setas, page up/down, mídia (playpause, next, previous, volumeup, volumedown, mute), letras e números.") from exc
+            raise HTTPException(422, f"{exc} Accepted keys: ctrl, alt, shift, super, tab, return, space, escape, F1–F12, arrows, page up/down, media (playpause, next, previous, volumeup, volumedown, mute), letters and numbers.") from exc
 
 _TAP_TYPES = {"keys", "app", "command", "text", "page", "profile", "none"}
 
 def _double_tap(action) -> dict:
     if not isinstance(action, dict) or action.get("type") not in _TAP_TYPES:
-        raise ActionError("Toque duplo: escolha uma página, um perfil, um atalho, um aplicativo, um comando, um texto ou nada.")
+        raise ActionError("Double tap: choose a page, a profile, a shortcut, an app, a command, text or nothing.")
     return normalize_action({k: v for k, v in action.items() if k in {"type", "keys", "argv", "text", "page", "profile"}})
 
 class ProfileCreate(BaseModel): name: str = Field(min_length=1, max_length=80)
@@ -153,7 +153,7 @@ class TilePreview(BaseModel):
     config: ButtonConfig
 class PageCreate(BaseModel):
     name: str = Field(min_length=1, max_length=40)
-    back: bool = True  # put a "Voltar" key on 0_0 so the page is never a dead end
+    back: bool = True  # put a "Back" key on 0_0 so the page is never a dead end
 class PageImport(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     name: str = Field(min_length=1, max_length=40)
@@ -185,7 +185,7 @@ def app_icon(app_id: str):
     except FileNotFoundError as exc:
         raise HTTPException(404, str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
-        raise HTTPException(422, f"Não foi possível carregar o ícone do aplicativo: {exc}") from exc
+        raise HTTPException(422, f"Could not load the app icon: {exc}") from exc
 
 @app.post("/api/profiles", status_code=201)
 def create_profile(data: ProfileCreate):
@@ -225,7 +225,7 @@ def import_profile(data: ProfileImport):
 
 @app.get("/api/pages")
 def pages():
-    """Pages of the active profile; "active" is the one shown on the device and edited in Meu Deck."""
+    """Pages of the active profile; "active" is the one shown on the device and edited in My Deck."""
     return {"active": store.active_page(), "pages": store.pages()}
 
 @app.post("/api/pages", status_code=201)
@@ -251,7 +251,7 @@ def activate_page(page_id: str):
     """Show this page on the device (the editor then edits it); the caller resends the icons."""
     try: page = store.navigate_page(page_id)
     except ValueError as exc: raise HTTPException(404, str(exc)) from exc
-    store.log("action", f"Página: {page['name']} (aberta pelo editor)")
+    store.log("action", f"Page: {page['name']} (opened from the editor)")
     return page
 
 @app.get("/api/settings")
@@ -271,9 +271,9 @@ def input_test():
     try:
         message = execute_action({"type": "keys", "keys": ["shift"]})
     except ActionError as exc:
-        store.log("error", f"Teste do backend de atalhos falhou: {exc}")
+        store.log("error", f"Shortcut backend test failed: {exc}")
         return {"ok": False, "message": str(exc)}
-    store.log("action", f"Teste do backend de atalhos: {message}")
+    store.log("action", f"Shortcut backend test: {message}")
     return {"ok": True, "message": message}
 
 @app.get("/api/macros")
@@ -289,7 +289,7 @@ def macros():
             if row == 2 and col > 2: continue
             win, mac_token = (f"Super+R · {windows[slot]} · Enter", f"Command+Space · {mac[slot]} · Enter") if slot in windows else shortcuts[slot]
             result[slot] = {"hid_slot": row * 5 + col, "windows": win, "mac": mac_token}
-    result["2_3"] = {"hid_slot": 13, "windows": "Toque na área larga (sem macro de teclado)", "mac": "Toque na área larga (sem macro de teclado)"}
+    result["2_3"] = {"hid_slot": 13, "windows": "Touch the wide display (no keyboard macro)", "mac": "Touch the wide display (no keyboard macro)"}
     return result
 
 # Icons: Streamline packs, local logos, installed apps and user images.
@@ -306,43 +306,43 @@ def icon_search(q: str = "", set: str | None = None, category: str | None = None
 def icon_image(ref: str, color: str | None = None, size: int = 96):
     """Icon rendered exactly as on the LCD (same rasterizer and tint)."""
     if size not in {32, 48, 64, 96, 128, 196}:
-        raise HTTPException(422, "Tamanho de prévia inválido.")
+        raise HTTPException(422, "Invalid preview size.")
     try:
         tint = icon_library.resolve_icon_color(ref, color)
         return Response(icon_library.preview_png(ref, size, tint), media_type="image/png", headers=_IMMUTABLE)
     except icon_library.IconError as exc:
         raise HTTPException(404, str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
-        raise HTTPException(422, f"Não foi possível renderizar o ícone: {exc}") from exc
+        raise HTTPException(422, f"Could not render the icon: {exc}") from exc
 
 @app.get("/api/icons/user")
 def user_icons(): return icon_library.list_user_icons()
 
 async def _read_limited(request: Request) -> bytes:
     if int(request.headers.get("content-length") or 0) > icon_library.MAX_IMAGE_BYTES:
-        raise HTTPException(413, "A imagem passa de 5 MB.")
+        raise HTTPException(413, "The image is larger than 5 MB.")
     data = bytearray()
     async for chunk in request.stream():
         data.extend(chunk)
         if len(data) > icon_library.MAX_IMAGE_BYTES:
-            raise HTTPException(413, "A imagem passa de 5 MB.")
+            raise HTTPException(413, "The image is larger than 5 MB.")
     return bytes(data)
 
 @app.post("/api/icons/upload", status_code=201)
 async def upload_icon(request: Request, name: str = "", kind: str = "icon"):
     if kind not in {"icon", "background"}:
-        raise HTTPException(422, "Tipo de imagem inválido.")
+        raise HTTPException(422, "Invalid image type.")
     data = await _read_limited(request)
     try: result = await asyncio.to_thread(icon_library.save_user_icon, data, name[:80], kind)
     except icon_library.IconError as exc: raise HTTPException(422, str(exc)) from exc
-    store.log("daemon", f"Ícone enviado: {result['name']}")
+    store.log("daemon", f"Icon uploaded: {result['name']}")
     return result
 
 @app.post("/api/icons/url", status_code=201)
 async def icon_from_url(data: IconUrl):
     try: result = await asyncio.to_thread(icon_library.import_icon_url, data.url, data.kind)
     except icon_library.IconError as exc: raise HTTPException(422, str(exc)) from exc
-    store.log("daemon", f"Ícone importado de URL: {result['name']}")
+    store.log("daemon", f"Icon imported from URL: {result['name']}")
     return result
 
 @app.delete("/api/icons/user/{file}")
@@ -350,7 +350,7 @@ def delete_user_icon(file: str):
     ref = f"user:{file}"
     used = [key for key, config in store.buttons().items() if ref in (config.get("icon"), config.get("background"))]
     if used:
-        raise HTTPException(409, f"O ícone está em uso nas teclas {', '.join(sorted(used))}; troque-o antes de excluir.")
+        raise HTTPException(409, f"The icon is used by keys {', '.join(sorted(used))}; replace it before deleting it.")
     try: icon_library.delete_user_icon(ref)
     except icon_library.IconError as exc: raise HTTPException(404, str(exc)) from exc
     return {"ok": True}
@@ -364,7 +364,7 @@ def render_preview(data: TilePreview):
     except icon_library.IconError as exc:
         raise HTTPException(422, str(exc)) from exc
     except (OSError, RuntimeError, ValueError) as exc:
-        raise HTTPException(422, f"Não foi possível renderizar a tecla: {exc}") from exc
+        raise HTTPException(422, f"Could not render the key: {exc}") from exc
 
 def _image(data: bytes) -> Response:
     """PNG, or the animated GIF of the developer clock (the browser plays it like the LCD)."""
@@ -376,7 +376,7 @@ def render_saved_key(key: str):
     if config is None and key == "2_3":
         config = {}  # default wide display: DeckForge clock
     if config is None:
-        raise HTTPException(404, "Tecla sem configuração.")
+        raise HTTPException(404, "This key has no configuration.")
     try:
         if key != "2_3":
             return Response(render_tile(config, KEY_SIZE), media_type="image/png")
@@ -403,18 +403,18 @@ def update_button(key: str, data: ButtonConfig):
 def test_button(key: str, data: TestRequest):
     """Run the saved action of a key the same way the daemon does after a press."""
     if key not in store.buttons():
-        raise HTTPException(404, f"O botão {key} não tem ação configurada no perfil ativo")
+        raise HTTPException(404, f"Key {key} has no action configured in the active profile")
     import threading
     resync = lambda reason: threading.Thread(target=_sync_quietly, args=(f"api:{reason}",), daemon=True).start()
     if data.delay:
-        threading.Timer(data.delay, run_action, args=(store, key, "teste pelo editor"), kwargs={"on_layout_change": resync}).start()
-        return {"ok": None, "scheduled": True, "message": f"Ação de {key} será executada em {data.delay:g} s; o resultado aparece em Logs."}
-    ok, message = run_action(store, key, "teste pelo editor", on_layout_change=resync)
+        threading.Timer(data.delay, run_action, args=(store, key, "test from the editor"), kwargs={"on_layout_change": resync}).start()
+        return {"ok": None, "scheduled": True, "message": f"The action of {key} will run in {data.delay:g} s; the result appears in Logs."}
+    ok, message = run_action(store, key, "test from the editor", on_layout_change=resync)
     return {"ok": ok, "scheduled": False, "message": message}
 
 def _sync_quietly(source: str):
     try: sync_icons(store, source=source)
-    except (OSError, RuntimeError, ValueError) as exc: store.log("error", f"LCD não atualizado após trocar de perfil ou página: {exc}")
+    except (OSError, RuntimeError, ValueError) as exc: store.log("error", f"LCD not updated after switching profile or page: {exc}")
 
 @app.delete("/api/buttons/{key}")
 def delete_button(key: str):
@@ -431,7 +431,7 @@ def sync_profile_icons(data: SyncRequest):
     except RuntimeError as exc:
         raise HTTPException(409, str(exc)) from exc
     except OSError as exc:
-        raise HTTPException(503, f"Falha ao enviar imagens pelo hidraw: {exc}") from exc
+        raise HTTPException(503, f"Failed to send images over hidraw: {exc}") from exc
 
 @app.get("/api/events")
 def events(limit: int = 100): return store.recent_events(max(1, min(limit, 1000)))

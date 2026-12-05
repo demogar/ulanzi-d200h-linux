@@ -107,8 +107,8 @@ def d200_write_target(devices: list[dict[str, Any]] | None = None) -> tuple[str 
         node = next((item for item in control["hidraw"] if item["writable"]), None)
         if node:
             return node["path"], None
-        return None, "O perfil D200 é compatível, mas o usuário não tem permissão de escrita no hidraw da interface 0."
-    return None, "Protocolo de escrita bloqueado: a topologia USB não corresponde ao perfil D200 de duas interfaces validado."
+        return None, "The D200 profile is supported, but the user has no write permission on the interface 0 hidraw."
+    return None, "Write protocol blocked: the USB topology does not match the validated two-interface D200 profile."
 
 
 def capture_profile(devices: list[dict[str, Any]] | None = None) -> dict[str, str]:
@@ -129,16 +129,16 @@ def capture_profile(devices: list[dict[str, Any]] | None = None) -> dict[str, st
             except (KeyError, TypeError, ValueError):
                 endpoints = set()
             if {0x81, 0x02}.issubset(endpoints) and keyboard.get("protocol") == "01":
-                return {"mode": "vendor_hid", "profile": "D200H 3-interface", "reason": "slots chegam pelo HID de controle (interface 0)"}
+                return {"mode": "vendor_hid", "profile": "D200H 3-interface", "reason": "slots arrive on the HID control interface (interface 0)"}
 
     for device in devices:
         interfaces = {str(item["number"]).lower().zfill(2): item for item in device["interfaces"]}
         control, keyboard = interfaces.get("00"), interfaces.get("01")
         if len(interfaces) == 2 and control and keyboard and control.get("class") == "03" and keyboard.get("class") == "03":
             if control.get("protocol") == "00" and keyboard.get("protocol") == "01":
-                return {"mode": "keyboard_macros", "profile": "D200 2-interface", "reason": "cliques chegam como eventos HID por slot (interface 0) em modo host e como macros de teclado (interface 1) no modo de fábrica"}
+                return {"mode": "keyboard_macros", "profile": "D200 2-interface", "reason": "presses arrive as per-slot HID events (interface 0) in host mode and as keyboard macros (interface 1) in factory mode"}
 
-    return {"mode": "unavailable", "profile": "desconhecido", "reason": "topologia USB não corresponde a um perfil de entrada validado"}
+    return {"mode": "unavailable", "profile": "unknown", "reason": "USB topology does not match a validated input profile"}
 
 
 def environment() -> dict[str, Any]:
@@ -156,7 +156,7 @@ def doctor() -> dict[str, Any]:
     tree = _run(["lsusb", "-t"])
     verbose = _run(["lsusb", "-v", "-d", f"{VID}:{PID}"], 5)
     control_path = next((h["path"] for d in devices for i in d["interfaces"] if i["number"].lower() == "00" for h in i["hidraw"]), None)
-    udev = _run(["udevadm", "info", "--query=all", "--name=" + control_path]) if control_path else {"available": False, "error": "Interface HID de controle do D200H não localizada"}
+    udev = _run(["udevadm", "info", "--query=all", "--name=" + control_path]) if control_path else {"available": False, "error": "D200H HID control interface not found"}
     session = environment()
     dmesg = _run(["dmesg", "--ctime", "--level=warn,err"], 3)
     conflict_processes = []
@@ -176,13 +176,13 @@ def doctor() -> dict[str, Any]:
     backend = input_backend_status()
     recommendations = []
     if not devices:
-        recommendations.append("Conecte o D200H diretamente ou confira `lsusb`; VID:PID esperado 2207:0019.")
+        recommendations.append("Connect the D200H directly or check `lsusb`; expected VID:PID 2207:0019.")
     elif not permissions:
-        recommendations.append("O usuário atual não pode ler os nós hidraw. Revise a regra udev documentada em installers/udev; nenhuma permissão foi alterada.")
+        recommendations.append("The current user cannot read the hidraw nodes. Review the udev rule documented in installers/udev; no permissions were changed.")
     if devices and capture["mode"] == "keyboard_macros" and not any(n["readable"] for n in keyboards):
-        recommendations.append("A interface de teclado (interface 01) do D200H não pode ser lida; instale a regra udev 99-deckforge-d200h.rules e reconecte.")
+        recommendations.append("The D200H keyboard interface (interface 01) cannot be read; install the udev rule 99-deckforge-d200h.rules and reconnect.")
     if not backend["ready"]:
-        recommendations.append(f"Atalhos de teclado indisponíveis: {backend['detail']}")
+        recommendations.append(f"Keyboard shortcuts unavailable: {backend['detail']}")
     return {"device_found": bool(devices), "devices": devices, "control_accessible": permissions,
             "input_capture": capture, "keyboard_nodes": keyboards, "input_backend": backend,
             "dependencies": dependencies, "conflicting_processes": conflict_processes, "commands": {"lsusb": lsusb, "lsusb_tree": tree, "lsusb_verbose": verbose, "udev": udev, "dmesg_warnings": dmesg}, "session": session, "recommendations": recommendations}

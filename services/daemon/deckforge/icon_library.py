@@ -84,7 +84,7 @@ def icon_root() -> Path:
     for candidate in (repo_root / "apps/desktop/public/icons", DATA_HOME / "ui/icons"):
         if candidate.is_dir():
             return candidate.resolve()
-    raise RuntimeError("Biblioteca local de ícones não encontrada; instale os arquivos da interface DeckForge.")
+    raise RuntimeError("Local icon library not found; install the DeckForge UI files.")
 
 
 @lru_cache(maxsize=1)
@@ -107,7 +107,7 @@ def _local_logos() -> list[dict[str, str]]:
 @lru_cache(maxsize=8)
 def _pack(prefix: str) -> dict[str, Any]:
     if not any(item["prefix"] == prefix for item in _catalog()["sets"]):
-        raise IconError(f"Pacote de ícones desconhecido: {prefix}")
+        raise IconError(f"Unknown icon pack: {prefix}")
     return json.loads((icon_root() / f"streamline/{prefix}.json").read_text(encoding="utf-8"))
 
 
@@ -118,7 +118,7 @@ def catalog() -> dict[str, Any]:
              "categories": [{"name": name, "total": len(names)} for name, names in item["categories"].items()]}
             for item in _catalog()["sets"]]
     logos = _local_logos()
-    local = {"id": "logos-solid", "name": "Logos Solid (arquivos locais)", "total": len(logos), "palette": False,
+    local = {"id": "logos-solid", "name": "Logos Solid (local files)", "total": len(logos), "palette": False,
              "license": "CC BY 4.0", "author": "Streamline",
              "categories": [{"name": c, "total": sum(1 for i in logos if i["category"] == c)}
                             for c in sorted({i["category"] for i in logos})]}
@@ -194,11 +194,11 @@ def is_monochrome(ref: str) -> bool:
 def pack_svg(ref: str) -> bytes:
     match = _PACK_REF.match(ref)
     if not match:
-        raise IconError("Referência de ícone inválida.")
+        raise IconError("Invalid icon reference.")
     pack = _pack(match.group(1))
     icon = pack["icons"].get(match.group(2))
     if icon is None:
-        raise IconError(f"Ícone não encontrado: {match.group(2)}")
+        raise IconError(f"Icon not found: {match.group(2)}")
     width, height = icon.get("width", pack["width"]), icon.get("height", pack["height"])
     left, top = icon.get("left", 0), icon.get("top", 0)
     body = icon["body"].replace("currentColor", "#000000")
@@ -210,7 +210,7 @@ def _rasterize_svg(svg: bytes, size: int) -> Image.Image:
     try:
         import cairosvg
     except ImportError as exc:
-        raise RuntimeError("Renderizador SVG ausente. Atualize o ambiente com `python -m pip install -e .`.") from exc
+        raise RuntimeError("SVG renderer missing. Update the environment with `python -m pip install -e .`.") from exc
     with _render_lock:  # cairo is not guaranteed thread-safe across renders
         png = cairosvg.svg2png(bytestring=svg, output_width=size, output_height=size, unsafe=False)
     with Image.open(io.BytesIO(png)) as image:
@@ -220,14 +220,14 @@ def _rasterize_svg(svg: bytes, size: int) -> Image.Image:
 def user_icon_path(ref: str) -> Path:
     match = _USER_REF.match(ref)
     if not match:
-        raise IconError("Referência de ícone enviado inválida.")
+        raise IconError("Invalid uploaded icon reference.")
     return USER_ICON_DIR / f"{match.group(1)}.png"
 
 
 def rasterize(ref: str, size: int) -> Image.Image:
     """Icon as RGBA, fitted into size x size with transparent padding."""
     if not isinstance(ref, str) or not ref or len(ref) > 200:
-        raise IconError("O perfil não contém um caminho de ícone válido.")
+        raise IconError("The profile does not contain a valid icon path.")
     if ref.startswith("pack:"):
         image = _rasterize_svg(pack_svg(ref), size)
     elif ref.startswith("app:"):
@@ -241,16 +241,16 @@ def rasterize(ref: str, size: int) -> Image.Image:
     elif ref.startswith("user:"):
         path = user_icon_path(ref)
         if not path.is_file():
-            raise IconError("O ícone enviado não existe mais; escolha outro.")
+            raise IconError("The uploaded icon no longer exists; choose another one.")
         with Image.open(path) as source:
             image = source.convert("RGBA")
     else:
         root = icon_root()
         path = (root / ref).resolve()
         if not path.is_relative_to(root) or path.suffix.lower() != ".svg" or not path.is_file():
-            raise IconError("O ícone precisa ser um SVG local da biblioteca DeckForge.")
+            raise IconError("The icon must be a local SVG from the DeckForge library.")
         if path.stat().st_size > 512_000:
-            raise IconError("O arquivo SVG ultrapassa o limite de 512 KB.")
+            raise IconError("The SVG file exceeds the 512 KB limit.")
         image = _rasterize_svg(path.read_bytes(), size)
     fitted = ImageOps.contain(image, (size, size), Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -262,7 +262,7 @@ def render_background(ref: str, size: tuple[int, int], fit: str = "cover") -> Im
     """User image scaled to fill (cover, cropping) or fit (contain) a tile."""
     path = user_icon_path(ref)
     if not path.is_file():
-        raise IconError("A imagem de fundo não existe mais; envie outra.")
+        raise IconError("The background image no longer exists; upload another one.")
     with Image.open(path) as source:
         image = source.convert("RGBA")
     if fit == "contain":
@@ -300,28 +300,28 @@ def preview_png(ref: str, size: int, color: str | None) -> bytes:
 
 def _decode_image(data: bytes) -> Image.Image:
     if not data:
-        raise IconError("Arquivo vazio.")
+        raise IconError("Empty file.")
     if len(data) > MAX_IMAGE_BYTES:
-        raise IconError("A imagem passa de 5 MB.")
+        raise IconError("The image is larger than 5 MB.")
     head = data[:512].lstrip().lower()
     if head.startswith(b"<?xml") or head.startswith(b"<svg") or b"<svg" in head:
         if re.search(rb"<script|<foreignObject|\bon[a-z]+\s*=|javascript:", data, re.I):
-            raise IconError("O SVG contém scripts e foi recusado.")
+            raise IconError("The SVG contains scripts and was rejected.")
         try:
             return _rasterize_svg(data, USER_ICON_SIZE)
         except Exception as exc:
-            raise IconError(f"SVG inválido: {exc}") from exc
+            raise IconError(f"Invalid SVG: {exc}") from exc
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS
     try:
         with Image.open(io.BytesIO(data)) as source:
             if source.format not in {"PNG", "JPEG", "WEBP", "GIF", "BMP", "ICO"}:
-                raise IconError(f"Formato não suportado: {source.format}. Use PNG, JPG, WEBP, GIF, BMP, ICO ou SVG.")
+                raise IconError(f"Unsupported format: {source.format}. Use PNG, JPG, WEBP, GIF, BMP, ICO or SVG.")
             source.seek(0)
             return source.convert("RGBA")
     except Image.DecompressionBombError as exc:
-        raise IconError("A imagem é grande demais.") from exc
+        raise IconError("The image is too large.") from exc
     except (OSError, SyntaxError) as exc:
-        raise IconError("O arquivo não é uma imagem válida.") from exc
+        raise IconError("The file is not a valid image.") from exc
 
 
 def save_user_icon(data: bytes, name: str = "", kind: str = "icon") -> dict[str, Any]:
@@ -331,7 +331,7 @@ def save_user_icon(data: bytes, name: str = "", kind: str = "icon") -> dict[str,
     kept, at most 800 px, to fill a key or the wide display.
     """
     if kind not in {"icon", "background"}:
-        raise IconError("Tipo de imagem inválido.")
+        raise IconError("Invalid image type.")
     decoded = _decode_image(data)
     if kind == "background":
         canvas = ImageOps.contain(decoded, (USER_BACKGROUND_MAX, USER_BACKGROUND_MAX), Image.Resampling.LANCZOS) \
@@ -352,7 +352,7 @@ def save_user_icon(data: bytes, name: str = "", kind: str = "icon") -> dict[str,
         index = json.loads(meta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         index = {}
-    index[f"{digest}.png"] = (name or index.get(f"{digest}.png") or "Ícone enviado")[:80]
+    index[f"{digest}.png"] = (name or index.get(f"{digest}.png") or "Uploaded icon")[:80]
     meta.write_text(json.dumps(index, ensure_ascii=False), encoding="utf-8")
     preview_png.cache_clear()
     return {"ref": f"user:{digest}.png", "name": index[f"{digest}.png"]}
@@ -361,14 +361,14 @@ def save_user_icon(data: bytes, name: str = "", kind: str = "icon") -> dict[str,
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if urllib.parse.urlsplit(newurl).scheme not in {"http", "https"}:
-            raise IconError("Redirecionamento para um endereço que não é http/https.")
+            raise IconError("Redirect to a non-http/https address.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def import_icon_url(url: str, kind: str = "icon") -> dict[str, Any]:
     parts = urllib.parse.urlsplit(url.strip())
     if parts.scheme not in {"http", "https"} or not parts.netloc:
-        raise IconError("Informe um endereço http:// ou https:// de uma imagem.")
+        raise IconError("Enter an http:// or https:// image address.")
     opener = urllib.request.build_opener(_SafeRedirect)
     request = urllib.request.Request(url.strip(), headers={"User-Agent": "DeckForge/0.1 (+icon import)"})
     try:
@@ -377,7 +377,7 @@ def import_icon_url(url: str, kind: str = "icon") -> dict[str, Any]:
     except IconError:
         raise
     except Exception as exc:
-        raise IconError(f"Não foi possível baixar a imagem: {exc}") from exc
+        raise IconError(f"Could not download the image: {exc}") from exc
     name = Path(parts.path).stem.replace("-", " ").replace("_", " ") or parts.netloc
     return save_user_icon(data, name, kind)
 
@@ -388,7 +388,7 @@ def list_user_icons() -> list[dict[str, str]]:
     except (OSError, ValueError):
         index = {}
     files = sorted(USER_ICON_DIR.glob("*.png"), key=lambda p: p.stat().st_mtime, reverse=True) if USER_ICON_DIR.is_dir() else []
-    return [{"ref": f"user:{p.name}", "name": index.get(p.name, "Ícone enviado")} for p in files if _USER_REF.match(f"user:{p.name}")]
+    return [{"ref": f"user:{p.name}", "name": index.get(p.name, "Uploaded icon")} for p in files if _USER_REF.match(f"user:{p.name}")]
 
 
 def delete_user_icon(ref: str) -> None:

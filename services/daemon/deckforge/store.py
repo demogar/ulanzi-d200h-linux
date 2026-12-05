@@ -14,18 +14,18 @@ DB_PATH = DATA_HOME / "deckforge.sqlite3"
 
 STARTER_ACTIONS = {
     "0_0": {"type": "app", "title": "Terminal", "argv": ["x-terminal-emulator"]},
-    "0_1": {"type": "keys", "title": "Copiar", "keys": ["ctrl", "c"]},
-    "0_2": {"type": "keys", "title": "Colar", "keys": ["ctrl", "v"]},
-    "0_3": {"type": "app", "title": "Navegador", "argv": ["xdg-open", "https://www.google.com"]},
-    "0_4": {"type": "keys", "title": "Alternar janela", "keys": ["alt", "Tab"]},
-    "1_0": {"type": "keys", "title": "Nova aba", "keys": ["ctrl", "shift", "t"]},
-    "1_1": {"type": "keys", "title": "Salvar", "keys": ["ctrl", "s"]},
-    "1_2": {"type": "keys", "title": "Captura de tela", "keys": ["Print"]},
-    "1_3": {"type": "keys", "title": "Mostrar área de trabalho", "keys": ["super", "d"]},
-    "1_4": {"type": "app", "title": "Arquivos", "argv": ["xdg-open", str(Path.home())]},
-    "2_0": {"type": "keys", "title": "Desfazer", "keys": ["ctrl", "z"]},
-    "2_1": {"type": "keys", "title": "Refazer", "keys": ["ctrl", "shift", "z"]},
-    "2_2": {"type": "keys", "title": "Fechar janela", "keys": ["alt", "F4"]},
+    "0_1": {"type": "keys", "title": "Copy", "keys": ["ctrl", "c"]},
+    "0_2": {"type": "keys", "title": "Paste", "keys": ["ctrl", "v"]},
+    "0_3": {"type": "app", "title": "Browser", "argv": ["xdg-open", "https://www.google.com"]},
+    "0_4": {"type": "keys", "title": "Switch window", "keys": ["alt", "Tab"]},
+    "1_0": {"type": "keys", "title": "New tab", "keys": ["ctrl", "shift", "t"]},
+    "1_1": {"type": "keys", "title": "Save", "keys": ["ctrl", "s"]},
+    "1_2": {"type": "keys", "title": "Screenshot", "keys": ["Print"]},
+    "1_3": {"type": "keys", "title": "Show desktop", "keys": ["super", "d"]},
+    "1_4": {"type": "app", "title": "Files", "argv": ["xdg-open", str(Path.home())]},
+    "2_0": {"type": "keys", "title": "Undo", "keys": ["ctrl", "z"]},
+    "2_1": {"type": "keys", "title": "Redo", "keys": ["ctrl", "shift", "z"]},
+    "2_2": {"type": "keys", "title": "Close window", "keys": ["alt", "F4"]},
 }
 
 
@@ -39,7 +39,7 @@ DEFAULT_SETTINGS = {
     # LCD backlight 0-100 sent to the firmware; -1 leaves the device setting alone.
     "brightness": -1,
     # Let the hosted editor (HOSTED_ORIGINS in api.py) use this computer's API.
-    # Off until the user allows it locally: `deckforge online on` or Configurações.
+    # Off until the user allows it locally: `deckforge online on` or Settings.
     "online_editor": False,
 }
 # 13 keys plus the wide display (2_3 + 2_4, HID slot 13), which has an action
@@ -49,13 +49,13 @@ CONFIGURABLE_KEYS = {f"{r}_{c}" for r in range(3) for c in range(5) if not (r ==
 # own 13 keys. The wide display (clock/statistics) is shared by all pages, so
 # it is always stored on the home page.
 HOME_PAGE = "home"
-HOME_PAGE_NAME = "Início"
+HOME_PAGE_NAME = "Home"
 WIDE_KEY = "2_3"
 MAX_PAGES = 30
 _HISTORY_LIMIT = 20
 PAGE_TARGETS = {"back", "home", "next", "previous"}
 # Placed on 0_0 of a new page so it never becomes a dead end on the device.
-BACK_KEY = {"type": "page", "title": "Voltar", "page": "back", "color": "#252936",
+BACK_KEY = {"type": "page", "title": "Back", "page": "back", "color": "#252936",
             "icon": "pack:streamline:arrow-round-left-solid"}
 
 
@@ -101,7 +101,7 @@ class ProfileStore:
             """)
             self._migrate(db)
             if db.execute("SELECT 1 FROM profiles LIMIT 1").fetchone() is None:
-                db.execute("INSERT INTO profiles(id,name,active) VALUES('default','Meu primeiro perfil',1)")
+                db.execute("INSERT INTO profiles(id,name,active) VALUES('default','My first profile',1)")
                 db.executemany("INSERT INTO buttons(profile_id,key,config) VALUES('default',?,?)", [(k, json.dumps(v, ensure_ascii=False)) for k, v in STARTER_ACTIONS.items()])
 
     @staticmethod
@@ -148,7 +148,7 @@ class ProfileStore:
             return profile, HOME_PAGE
         if page_id is not None:
             if not self._page_exists(db, profile, page_id):
-                raise ValueError("Página não encontrada")
+                raise ValueError("Page not found")
             return profile, page_id
         # A page deleted by another process falls back home instead of failing.
         return profile, shown if self._page_exists(db, profile, shown) else HOME_PAGE
@@ -168,10 +168,10 @@ class ProfileStore:
 
     def save_button(self, key: str, config: dict[str, Any], profile_id: str | None = None, page_id: str | None = None):
         if key not in CONFIGURABLE_KEYS:
-            raise ValueError("Posição não configurável no D200H")
+            raise ValueError("This position is not configurable on the D200H")
         with self._connect() as db:
             profile, page = self._target(db, profile_id, page_id, key)
-            if not profile: raise ValueError("Nenhum perfil ativo")
+            if not profile: raise ValueError("No active profile")
             db.execute("INSERT INTO buttons(profile_id,page_id,key,config) VALUES(?,?,?,?) ON CONFLICT(profile_id,page_id,key) DO UPDATE SET config=excluded.config",
                        (profile, page, key, json.dumps(config, ensure_ascii=False)))
 
@@ -199,16 +199,16 @@ class ProfileStore:
         import uuid
         name = name.strip()[:40]
         if not name:
-            raise ValueError("Informe o nome da página")
+            raise ValueError("Enter a page name")
         with self._connect() as db:
             profile, _ = self._target(db, profile_id, None)
-            if not profile: raise ValueError("Nenhum perfil ativo")
+            if not profile: raise ValueError("No active profile")
             if db.execute("SELECT COUNT(*) FROM pages WHERE profile_id=?", (profile,)).fetchone()[0] >= MAX_PAGES:
-                raise ValueError(f"Cada perfil aceita até {MAX_PAGES} páginas além da inicial")
+                raise ValueError(f"Each profile can have up to {MAX_PAGES} pages besides Home")
             pid = page_id or uuid.uuid4().hex
             if (not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pid) or pid == HOME_PAGE or pid in PAGE_TARGETS
                     or self._page_exists(db, profile, pid)):
-                raise ValueError("Identificador de página inválido ou repetido")
+                raise ValueError("Invalid or duplicate page ID")
             position = db.execute("SELECT COALESCE(MAX(position),0)+1 FROM pages WHERE profile_id=?", (profile,)).fetchone()[0]
             db.execute("INSERT INTO pages(profile_id,id,name,position) VALUES(?,?,?,?)", (profile, pid, name, position))
             if back_key:
@@ -219,22 +219,22 @@ class ProfileStore:
     def rename_page(self, page_id: str, name: str):
         name = name.strip()[:40]
         if page_id == HOME_PAGE:
-            raise ValueError("A página inicial não pode ser renomeada")
+            raise ValueError("The Home page cannot be renamed")
         if not name:
-            raise ValueError("Informe o nome da página")
+            raise ValueError("Enter a page name")
         with self._connect() as db:
             profile, _ = self._target(db, None, None)
             if db.execute("UPDATE pages SET name=? WHERE profile_id=? AND id=?", (name, profile, page_id)).rowcount == 0:
-                raise ValueError("Página não encontrada")
+                raise ValueError("Page not found")
 
     def delete_page(self, page_id: str):
         """Remove a page and its keys; the device returns home if it was showing it."""
         if page_id == HOME_PAGE:
-            raise ValueError("A página inicial não pode ser excluída")
+            raise ValueError("The Home page cannot be deleted")
         with self._connect() as db:
             profile, _ = self._target(db, None, None)
             if db.execute("DELETE FROM pages WHERE profile_id=? AND id=?", (profile, page_id)).rowcount == 0:
-                raise ValueError("Página não encontrada")
+                raise ValueError("Page not found")
             db.execute("DELETE FROM buttons WHERE profile_id=? AND page_id=?", (profile, page_id))
             row = db.execute("SELECT page,page_history FROM profiles WHERE id=?", (profile,)).fetchone()
             page = HOME_PAGE if row["page"] == page_id else row["page"]
@@ -249,7 +249,7 @@ class ProfileStore:
         """
         with self._connect() as db:
             profile, current = self._target(db, None, None)
-            if not profile: raise ValueError("Nenhum perfil ativo")
+            if not profile: raise ValueError("No active profile")
             order = [HOME_PAGE, *(r["id"] for r in db.execute("SELECT id FROM pages WHERE profile_id=? ORDER BY position,rowid", (profile,)))]
             history = [p for p in json.loads(db.execute("SELECT page_history FROM profiles WHERE id=?", (profile,)).fetchone()["page_history"]) if p in order]
             if target == "back":
@@ -261,7 +261,7 @@ class ProfileStore:
             elif target in order:
                 page = target
             else:
-                raise ValueError("A página de destino não existe mais neste perfil")
+                raise ValueError("The target page no longer exists in this profile")
             if target not in {"back", "home"} and page != current:
                 history.append(current)
             history = _history(history, page)
@@ -283,7 +283,7 @@ class ProfileStore:
     def activate_profile(self, profile_id: str):
         with self._connect() as db:
             if not db.execute("SELECT 1 FROM profiles WHERE id=?", (profile_id,)).fetchone():
-                raise ValueError("Perfil não encontrado")
+                raise ValueError("Profile not found")
             db.execute("UPDATE profiles SET active=0")
             # A profile always opens on its home page.
             db.execute("UPDATE profiles SET active=1, page=?, page_history='[]' WHERE id=?", (HOME_PAGE, profile_id))
@@ -318,13 +318,13 @@ class ProfileStore:
     def save_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         unknown = set(values) - set(DEFAULT_SETTINGS)
         if unknown:
-            raise ValueError(f"Configuração desconhecida: {', '.join(sorted(unknown))}")
+            raise ValueError(f"Unknown setting: {', '.join(sorted(unknown))}")
         with self._connect() as db:
             for key, value in values.items():
                 if type(value) is not type(DEFAULT_SETTINGS[key]):
-                    raise ValueError(f"Valor inválido para {key}")
+                    raise ValueError(f"Invalid value for {key}")
                 if key == "brightness" and not -1 <= value <= 100:
-                    raise ValueError("Brilho deve estar entre 0 e 100 (ou -1 para não alterar).")
+                    raise ValueError("Brightness must be between 0 and 100 (or -1 to leave it unchanged).")
                 db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                            (key, json.dumps(value)))
         return self.settings()
@@ -332,15 +332,15 @@ class ProfileStore:
     def rename_profile(self, profile_id: str, name: str):
         with self._connect() as db:
             if db.execute("UPDATE profiles SET name=? WHERE id=?", (name[:80], profile_id)).rowcount == 0:
-                raise ValueError("Perfil não encontrado")
+                raise ValueError("Profile not found")
 
     def delete_profile(self, profile_id: str):
         with self._connect() as db:
             row = db.execute("SELECT active FROM profiles WHERE id=?", (profile_id,)).fetchone()
             if row is None:
-                raise ValueError("Perfil não encontrado")
+                raise ValueError("Profile not found")
             if row["active"]:
-                raise ValueError("Ative outro perfil antes de excluir o perfil ativo")
+                raise ValueError("Activate another profile before deleting the active one")
             db.execute("DELETE FROM profiles WHERE id=?", (profile_id,))
 
     def export_profile(self, profile_id: str | None = None) -> dict[str, Any]:
@@ -348,7 +348,7 @@ class ProfileStore:
         with self._connect() as db:
             row = db.execute("SELECT id,name FROM profiles WHERE id=?", (profile,)).fetchone()
         if row is None:
-            raise ValueError("Perfil não encontrado")
+            raise ValueError("Profile not found")
         pages = [{"id": p["id"], "name": p["name"], "buttons": self._page_buttons(row["id"], p["id"])}
                  for p in self.pages(row["id"]) if p["id"] != HOME_PAGE]
         return {"format": "deckforge-profile", "version": 2, "name": row["name"],

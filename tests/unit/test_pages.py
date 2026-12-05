@@ -23,16 +23,16 @@ class PageStoreTests(unittest.TestCase):
 
     def test_new_page_has_its_own_keys_and_a_back_key(self):
         home_keys = self.store.buttons()
-        media = self.store.create_page("Mídia")
+        media = self.store.create_page("Media")
         self.store.navigate_page(media)
         self.assertEqual(self.store.buttons()["0_0"], BACK_KEY)
         self.store.save_button("1_1", {"type": "keys", "title": "Play", "keys": ["playpause"]})
         self.store.navigate_page("home")
         self.assertEqual(self.store.buttons(), home_keys)  # home untouched by the page's keys
-        self.assertEqual([(p["name"], p["keys"]) for p in self.store.pages()], [("Início", 13), ("Mídia", 2)])
+        self.assertEqual([(p["name"], p["keys"]) for p in self.store.pages()], [("Home", 13), ("Media", 2)])
 
     def test_wide_display_is_shared_by_every_page(self):
-        media = self.store.create_page("Mídia")
+        media = self.store.create_page("Media")
         self.store.navigate_page(media)
         self.store.save_button("2_3", {"type": "none", "title": "", "display": {"mode": "stats"}})
         self.store.navigate_page("home")
@@ -49,7 +49,7 @@ class PageStoreTests(unittest.TestCase):
         self.assertEqual(self.store.navigate_page("back")["id"], HOME_PAGE)
         self.assertEqual(self.store.navigate_page("back")["id"], HOME_PAGE)  # nothing left: stays home
         self.store.navigate_page(games)
-        self.assertEqual(self.store.navigate_page("home"), {"id": HOME_PAGE, "name": "Início", "history": []})
+        self.assertEqual(self.store.navigate_page("home"), {"id": HOME_PAGE, "name": "Home", "history": []})
 
     def test_next_and_previous_wrap_around_in_page_order(self):
         apps = self.store.create_page("Apps")
@@ -60,7 +60,7 @@ class PageStoreTests(unittest.TestCase):
         self.assertEqual(self.store.navigate_page("previous")["id"], games)
 
     def test_deleting_the_shown_page_returns_home_and_drops_its_keys(self):
-        media = self.store.create_page("Mídia")
+        media = self.store.create_page("Media")
         self.store.navigate_page(media)
         self.store.delete_page(media)
         self.assertEqual(self.store.active_page()["id"], HOME_PAGE)
@@ -71,7 +71,7 @@ class PageStoreTests(unittest.TestCase):
             self.store.delete_page(HOME_PAGE)
 
     def test_profile_switch_and_daemon_start_open_the_home_page(self):
-        media = self.store.create_page("Mídia")
+        media = self.store.create_page("Media")
         self.store.navigate_page(media)
         self.store.reset_page()
         self.assertEqual(self.store.active_page()["id"], HOME_PAGE)
@@ -83,8 +83,8 @@ class PageStoreTests(unittest.TestCase):
         self.assertEqual(self.store.active_page()["id"], HOME_PAGE)
 
     def test_export_and_import_keep_pages_and_the_keys_that_open_them(self):
-        media = self.store.create_page("Mídia")
-        self.store.save_button("0_1", {"type": "page", "title": "Mídia", "page": media})
+        media = self.store.create_page("Media")
+        self.store.save_button("0_1", {"type": "page", "title": "Media", "page": media})
         self.store.navigate_page(media)
         self.store.save_button("1_1", {"type": "keys", "title": "Play", "keys": ["playpause"]})
         exported = self.store.export_profile()
@@ -114,18 +114,18 @@ class PageActionTests(unittest.TestCase):
     def test_page_key_switches_page_and_redraws_the_lcd(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = ProfileStore(Path(tmp) / "p.sqlite3")
-            media = store.create_page("Mídia")
-            store.save_button("0_4", {"type": "page", "title": "Mídia", "page": media})
+            media = store.create_page("Media")
+            store.save_button("0_4", {"type": "page", "title": "Media", "page": media})
             redraws = []
-            self.assertEqual(run_action(store, "0_4", "teste", on_layout_change=redraws.append), (True, "Página: Mídia"))
-            self.assertEqual(redraws, ["troca de página"])
-            self.assertEqual(run_action(store, "0_0", "teste", on_layout_change=redraws.append), (True, "Página: Início"))
+            self.assertEqual(run_action(store, "0_4", "teste", on_layout_change=redraws.append), (True, "Page: Media"))
+            self.assertEqual(redraws, ["page switch"])
+            self.assertEqual(run_action(store, "0_0", "teste", on_layout_change=redraws.append), (True, "Page: Home"))
             self.assertEqual(store.active_page()["id"], HOME_PAGE)
 
     def test_key_pointing_to_a_deleted_page_fails_clearly(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = ProfileStore(Path(tmp) / "p.sqlite3")
-            with self.assertRaisesRegex(ActionError, "não existe mais"):
+            with self.assertRaisesRegex(ActionError, "no longer exists"):
                 switch_page(store, "apagada")
 
     def test_page_action_needs_a_target(self):
@@ -140,11 +140,11 @@ class PageApiTests(unittest.TestCase):
         api.store.activate_profile(self.profile)
 
     def test_editor_edits_the_page_shown_on_the_device(self):
-        created = api.create_page(api.PageCreate(name="Mídia"))
-        self.assertEqual(api.activate_page(created["id"])["name"], "Mídia")
+        created = api.create_page(api.PageCreate(name="Media"))
+        self.assertEqual(api.activate_page(created["id"])["name"], "Media")
         api.update_button("1_1", api.ButtonConfig(type="keys", title="Play", keys=["playpause"]))
         self.assertEqual(api.pages()["active"]["id"], created["id"])
-        self.assertEqual(api.status()["page"]["name"], "Mídia")
+        self.assertEqual(api.status()["page"]["name"], "Media")
         api.activate_page(HOME_PAGE)
         self.assertNotIn("1_1", api.store.buttons())
         self.assertEqual(api.delete_page(created["id"])["active"]["id"], HOME_PAGE)
@@ -152,8 +152,8 @@ class PageApiTests(unittest.TestCase):
             api.delete_page(HOME_PAGE)
 
     def test_page_key_is_stored_with_its_target(self):
-        api.update_button("0_1", api.ButtonConfig(type="page", title="Voltar", page="back", profile="x"))
-        self.assertEqual(api.store.buttons()["0_1"], {"type": "page", "title": "Voltar", "page": "back", "color": "#252936"})
+        api.update_button("0_1", api.ButtonConfig(type="page", title="Back", page="back", profile="x"))
+        self.assertEqual(api.store.buttons()["0_1"], {"type": "page", "title": "Back", "page": "back", "color": "#252936"})
 
 
 if __name__ == "__main__":

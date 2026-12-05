@@ -164,7 +164,7 @@ def render_icon_file(path: Path, size: int = 196) -> bytes:
         try:
             import cairosvg
         except ImportError as exc:
-            raise RuntimeError("Renderizador SVG ausente; instale as dependências do DeckForge.") from exc
+            raise RuntimeError("SVG renderer missing; install the DeckForge dependencies.") from exc
         image_bytes = cairosvg.svg2png(url=str(path), output_width=size, output_height=size)
     else:
         with Image.open(path) as source:
@@ -188,5 +188,5 @@ def render_icon_file(path: Path, size: int = 196) -> bytes:
 def application_icon_png(app_id: str, size: int = 196) -> bytes:
     app = application_by_id(app_id)
     if not app or not app.get("icon_path"):
-        raise FileNotFoundError("O aplicativo não possui um ícone local disponível.")
+        raise FileNotFoundError("The app has no local icon available.")
     return render_icon_file(Path(app["icon_path"]), size)

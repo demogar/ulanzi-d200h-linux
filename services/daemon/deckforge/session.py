@@ -112,31 +112,31 @@ def select_input_backend(env: Mapping[str, str], session_override: str | None = 
     if session == "x11":
         xdotool = shutil.which("xdotool")
         result.update(backend="xdotool", path=xdotool, ready=bool(xdotool),
-                      detail="Atalhos X11 via xdotool." if xdotool else "Instale xdotool para usar atalhos na sessão X11.")
+                      detail="X11 shortcuts via xdotool." if xdotool else "Install xdotool to use shortcuts in the X11 session.")
         return result
     if session != "wayland":
-        result["detail"] = "Atalhos globais exigem uma sessão X11 ou Wayland compatível."
+        result["detail"] = "Global shortcuts need a supported X11 or Wayland session."
         return result
     ydotool, wtype = shutil.which("ydotool"), shutil.which("wtype")
     sock = ydotool_socket(env)
     ydotool_ready = bool(ydotool) and socket_ready(sock)
     if ydotool:
         result["socket"] = str(sock)
-    ydotoold_down = (f"ydotoold não está ativo (socket {sock} ausente ou recusado). "
-                     "Inicie com `systemctl --user start deckforge-ydotoold.service` ou rode "
+    ydotoold_down = (f"ydotoold is not running (socket {sock} missing or refused). "
+                     "Start it with `systemctl --user start deckforge-ydotoold.service` or run "
                      "`sudo ./scripts/setup-wayland-input.sh`.")
     if ydotool_ready and (gnome or not wtype):
-        result.update(backend="ydotool", path=ydotool, ready=True, detail=f"Atalhos Wayland via ydotool (uinput, socket {sock}).")
+        result.update(backend="ydotool", path=ydotool, ready=True, detail=f"Wayland shortcuts via ydotool (uinput, socket {sock}).")
     elif gnome and ydotool:
         result.update(backend="ydotool", path=ydotool, detail=ydotoold_down)
     elif wtype:
-        note = " O GNOME costuma recusar wtype; configure ydotool com ./scripts/setup-wayland-input.sh." if gnome else ""
+        note = " GNOME usually rejects wtype; set up ydotool with ./scripts/setup-wayland-input.sh." if gnome else ""
         result.update(backend="wtype", path=wtype, ready=True,
-                      detail=f"Atalhos Wayland via wtype (depende do protocolo virtual-keyboard do compositor).{note}")
+                      detail=f"Wayland shortcuts via wtype (relies on the compositor's virtual-keyboard protocol).{note}")
     elif ydotool:
         result.update(backend="ydotool", path=ydotool, detail=ydotoold_down)
     else:
-        result["detail"] = "Atalhos no Wayland exigem wtype ou ydotool; no GNOME, use sudo ./scripts/setup-wayland-input.sh."
+        result["detail"] = "Wayland shortcuts need wtype or ydotool; on GNOME, run sudo ./scripts/setup-wayland-input.sh."
     return result
 
 

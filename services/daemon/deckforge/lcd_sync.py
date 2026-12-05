@@ -59,9 +59,9 @@ def _slot_index(key: str) -> tuple[int, str]:
     try:
         row, col = (int(value) for value in key.split("_", 1))
     except (ValueError, AttributeError):
-        raise ValueError("Posição de tecla inválida.") from None
+        raise ValueError("Invalid key position.") from None
     if row not in range(3) or col not in range(5) or (row == 2 and col > 2):
-        raise ValueError("A posição selecionada não é uma tecla configurável.")
+        raise ValueError("The selected position is not a configurable key.")
     return row * 5 + col, f"{col}_{row}"
 
 
@@ -102,13 +102,13 @@ def _build_archive(entries: dict[str, tuple[dict[str, Any], bytes]]) -> bytes:
         blob = assemble(padding)
         if all(blob[offset:offset + 1] not in (b"\x00", b"\x7c") for offset in range(1016, len(blob), FRAME_SIZE)):
             if len(blob) > MAX_ARCHIVE_SIZE:
-                raise ValueError(f"O pacote de ícones excede o limite seguro do firmware ({len(blob)} bytes; máximo {MAX_ARCHIVE_SIZE}).")
+                raise ValueError(f"The icon package exceeds the firmware's safe limit ({len(blob)} bytes; maximum {MAX_ARCHIVE_SIZE}).")
             with zipfile.ZipFile(io.BytesIO(blob)) as archive:
                 bad_entry = archive.testzip()
                 if bad_entry is not None:
-                    raise ValueError(f"O pacote ZIP ficou corrompido na entrada {bad_entry}.")
+                    raise ValueError(f"The ZIP package is corrupt at entry {bad_entry}.")
             return blob
-    raise RuntimeError("Não foi possível alinhar o arquivo aos limites de quadro aceitos pelo firmware D200.")
+    raise RuntimeError("Could not align the archive to the frame boundaries the D200 firmware accepts.")
 
 
 def _frame(command: int, payload_length: int, payload: bytes) -> bytes:
@@ -118,7 +118,7 @@ def _frame(command: int, payload_length: int, payload: bytes) -> bytes:
 def _write_all(fd: int, report: bytes) -> None:
     written = os.write(fd, b"\x00" + report)
     if written != FRAME_SIZE + 1:
-        raise OSError(f"Escrita HID incompleta: {written}/{FRAME_SIZE + 1} bytes.")
+        raise OSError(f"Incomplete HID write: {written}/{FRAME_SIZE + 1} bytes.")
 
 
 @contextlib.contextmanager
@@ -170,7 +170,7 @@ def clock_frame(now: float | None = None, display: dict[str, str] | None = None,
 
 def brightness_frame(level: int) -> bytes:
     if not 0 <= int(level) <= 100:
-        raise ValueError("Brilho deve estar entre 0 e 100.")
+        raise ValueError("Brightness must be between 0 and 100.")
     payload = str(int(level)).encode("ascii")  # the firmware expects ASCII digits
     return _frame(SET_BRIGHTNESS, len(payload), payload)
 
@@ -275,7 +275,7 @@ def sync_icons(store: ProfileStore, key: str | None = None, source: str = "api")
 def _sync_icons(store: ProfileStore, key: str | None) -> dict[str, Any]:
     path, reason = d200_write_target()
     if not path:
-        raise RuntimeError(reason or "Interface de escrita D200 indisponível.")
+        raise RuntimeError(reason or "D200 write interface unavailable.")
 
     buttons = store.buttons()
     # The editor may request a sync for one changed key, but the device must
@@ -342,11 +342,11 @@ def _sync_icons(store: ProfileStore, key: str | None) -> dict[str, Any]:
         if reader is not None:
             os.close(reader)
     if acknowledged:
-        message = ("Firmware confirmou o recebimento do pacote (ACK 0x010B). A renderização não é confirmada pelo "
-                   "dispositivo; confira a tela física.")
+        message = ("The firmware acknowledged the package (ACK 0x010B). The device does not confirm "
+                   "rendering; check the physical screen.")
     else:
-        message = ("Perfil completo gravado na interface HID, sem ACK do firmware. O dispositivo não confirma a "
-                   "renderização; confira a tela física.")
+        message = ("Full profile written to the HID interface, without a firmware ACK. The device does not confirm "
+                   "rendering; check the physical screen.")
     # "keys" are the firmware's col_row names; "slots" use the editor's row_col.
     return {"ok": True, "keys": list(entries), "slots": slots, "bytes": len(blob) + len(wide_blob or b""), "frames": frames,
             "display": display["mode"],

@@ -69,7 +69,7 @@ class DoubleTap(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.store = ProfileStore(Path(self.tmp.name) / "p.sqlite3")
-        self.media = self.store.create_page("Mídia")
+        self.media = self.store.create_page("Media")
         self.store.save_button("2_3", STATS)
         self.dispatcher = ActionDispatcher(self.store, execute=lambda action: "executado", double_tap_seconds=.15)
 
@@ -85,13 +85,13 @@ class DoubleTap(unittest.TestCase):
         self.dispatcher.submit("2_3", "toque", channel="hid")
         self.assertTrue(wait_for(lambda: self.store.active_page()["id"] == self.media))
         time.sleep(.3)  # the first touch must not also run as a single tap
-        self.assertEqual(self.logged("action"), ["2_3 · toque duplo: Página: Mídia"])
+        self.assertEqual(self.logged("action"), ["2_3 · double tap: Page: Media"])
         self.assertEqual(self.logged("input"), [])
 
     def test_single_touch_runs_after_the_window(self):
         self.dispatcher.submit("2_3", "toque", channel="hid")
         self.assertTrue(wait_for(lambda: self.logged("input")))
-        self.assertIn("somente exibição", self.logged("input")[0])
+        self.assertIn("display only", self.logged("input")[0])
         self.assertEqual(self.store.active_page()["id"], "home")
 
     def test_double_tap_set_to_nothing_keeps_single_touch_immediate(self):

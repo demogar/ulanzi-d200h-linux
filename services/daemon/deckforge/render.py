@@ -20,8 +20,8 @@ WIDE_SIZE = (392, 196)
 DEFAULT_BACKGROUND = "#101116"
 TITLE_POSITIONS = {"none", "top", "middle", "bottom"}
 DISPLAY_MODES = {"clock", "stats", "image"}
-_WEEKDAYS = ("seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom.")
-_MONTHS = ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez.")
+_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _FONT_CANDIDATES = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
@@ -36,7 +36,7 @@ _MONO_CANDIDATES = {
            "/usr/share/fonts/dejavu/DejaVuSansMono-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf"),
 }
 # Commands typed by the developer clock; one per minute, in turn.
-DEV_SNIPPETS = ('git commit -m "feat: deck"', "npm run dev", "const café = await brew();", "while (vivo) { code(); }",
+DEV_SNIPPETS = ('git commit -m "feat: deck"', "npm run dev", "const coffee = await brew();", "while (alive) { code(); }",
                 "deckforge sync --lcd", "git push origin main", "docker compose up -d", "python3 -m http.server")
 
 

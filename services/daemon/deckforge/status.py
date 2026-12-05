@@ -22,9 +22,9 @@ def runtime_state(store: ProfileStore, daemon: dict[str, Any]) -> dict[str, Any]
     capture = state.get("capture")
     link = state.get("host_link")
     if not daemon.get("running"):
-        capture = {"state": "stopped", "message": "Executor de ações parado. Inicie com `deckforge serve`."}
+        capture = {"state": "stopped", "message": "Action runner stopped. Start it with `deckforge serve`."}
     elif not capture or capture.get("pid") != daemon.get("pid"):
-        capture = {"state": "starting", "message": "Daemon iniciado; aguardando o primeiro estado de captura."}
+        capture = {"state": "starting", "message": "Daemon started; waiting for the first capture state."}
     if not daemon.get("running") or not link or link.get("pid") != daemon.get("pid"):
         link = None
     return {"capture": capture, "host_link": link, "device_info": state.get("device_info"),
@@ -56,13 +56,13 @@ def _systemd_unit(name: str) -> str:
     import subprocess
     systemctl = shutil.which("systemctl")
     if not systemctl:
-        return "indisponível"
+        return "unavailable"
     try:
         result = subprocess.run([systemctl, "--user", "is-active", name], capture_output=True, text=True,
                                 timeout=2, check=False, stdin=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
-        return "desconhecido"
-    return result.stdout.strip() or "desconhecido"
+        return "unknown"
+    return result.stdout.strip() or "unknown"
 
 
 def integrations(store: ProfileStore) -> list[dict[str, Any]]:
@@ -86,26 +86,26 @@ def integrations(store: ProfileStore) -> list[dict[str, Any]]:
 
     return [
         item("usb", "Ulanzi D200H (USB 2207:0019)", bool(devices),
-             f"{capture['profile']}: {capture['reason']}" if devices else "Dispositivo não encontrado",
-             None if devices else "Conecte o dock e aguarde ~10 s (o firmware reinicia como 18d1:d002 antes)."),
-        item("keyboard", "Captura de macros (interface 01)", any(n["readable"] for n in keyboards),
-             ", ".join(f"{n['path']} ({'leitura liberada' if n['readable'] else 'sem permissão'})" for n in keyboards) or "Nó evdev não encontrado",
-             None if any(n["readable"] for n in keyboards) else "Instale installers/udev/99-deckforge-d200h.rules e reconecte."),
-        item("hidraw", "Interface HID de controle (ícones e modo host)", bool(write_node), write_node or write_reason,
-             None if write_node else "A regra udev 99-deckforge-d200h.rules libera escrita no hidraw da interface 0."),
-        item("daemon", "Executor de ações (daemon)", bool(daemon.get("running")),
+             f"{capture['profile']}: {capture['reason']}" if devices else "Device not found",
+             None if devices else "Connect the D200H and wait ~10 s (the firmware first restarts as 18d1:d002)."),
+        item("keyboard", "Macro capture (interface 01)", any(n["readable"] for n in keyboards),
+             ", ".join(f"{n['path']} ({'readable' if n['readable'] else 'no permission'})" for n in keyboards) or "evdev node not found",
+             None if any(n["readable"] for n in keyboards) else "Install installers/udev/99-deckforge-d200h.rules and reconnect."),
+        item("hidraw", "HID control interface (icons and host mode)", bool(write_node), write_node or write_reason,
+             None if write_node else "The udev rule 99-deckforge-d200h.rules grants write access to the interface 0 hidraw."),
+        item("daemon", "Action runner (daemon)", bool(daemon.get("running")),
              f"PID {daemon.get('pid')} · {runtime['capture'].get('message', '')}" if daemon.get("running") else runtime["capture"]["message"],
-             None if daemon.get("running") else "Rode `deckforge restart`."),
-        item("host_link", "Modo host do firmware (keep-alive)", link.get("keepalive") == "ok",
-             link.get("message") or ("Keep-alive desativado em Automação" if not store.settings()["host_mode"] else "Sem dados do daemon"),
+             None if daemon.get("running") else "Run `deckforge restart`."),
+        item("host_link", "Firmware host mode (keep-alive)", link.get("keepalive") == "ok",
+             link.get("message") or ("Keep-alive turned off in Automation" if not store.settings()["host_mode"] else "No data from the daemon"),
              None),
-        item("input", f"Atalhos de teclado ({backend['backend'] or 'sem backend'})", bool(backend["ready"]), backend["detail"],
-             None if backend["ready"] else "No GNOME Wayland: sudo ./scripts/setup-wayland-input.sh"),
-        item("ydotoold", "Serviço deckforge-ydotoold", ydotoold == "active", f"systemctl --user: {ydotoold}",
+        item("input", f"Keyboard shortcuts ({backend['backend'] or 'no backend'})", bool(backend["ready"]), backend["detail"],
+             None if backend["ready"] else "On GNOME Wayland: sudo ./scripts/setup-wayland-input.sh"),
+        item("ydotoold", "deckforge-ydotoold service", ydotoold == "active", f"systemctl --user: {ydotoold}",
              None if ydotoold == "active" else "systemctl --user enable --now deckforge-ydotoold.service"),
-        item("xdg-open", "Abrir URLs e arquivos (xdg-open)", bool(shutil.which("xdg-open")),
-             shutil.which("xdg-open") or "xdg-open não encontrado", None if shutil.which("xdg-open") else "sudo apt install xdg-utils"),
-        item("udev", "Regras udev do DeckForge", udev_d200 and udev_uinput,
-             f"99-deckforge-d200h.rules: {'instalada' if udev_d200 else 'ausente'} · 70-deckforge-uinput.rules: {'instalada' if udev_uinput else 'ausente'}",
-             None if udev_d200 and udev_uinput else "Revise installers/udev e instale com sudo."),
+        item("xdg-open", "Open URLs and files (xdg-open)", bool(shutil.which("xdg-open")),
+             shutil.which("xdg-open") or "xdg-open not found", None if shutil.which("xdg-open") else "sudo apt install xdg-utils"),
+        item("udev", "DeckForge udev rules", udev_d200 and udev_uinput,
+             f"99-deckforge-d200h.rules: {'installed' if udev_d200 else 'missing'} · 70-deckforge-uinput.rules: {'installed' if udev_uinput else 'missing'}",
+             None if udev_d200 and udev_uinput else "Review installers/udev and install the rules with sudo."),
     ]
