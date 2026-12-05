@@ -41,6 +41,8 @@ DEFAULT_SETTINGS = {
     # Let the hosted editor (HOSTED_ORIGINS in api.py) use this computer's API.
     # Off until the user allows it locally: `deckforge online on` or Settings.
     "online_editor": False,
+    # Name the editor greets; empty uses the account's full name or login.
+    "display_name": "",
 }
 # 13 keys plus the wide display (2_3 + 2_4, HID slot 13), which has an action
 # and a display mode of its own.
@@ -323,6 +325,10 @@ class ProfileStore:
             for key, value in values.items():
                 if type(value) is not type(DEFAULT_SETTINGS[key]):
                     raise ValueError(f"Invalid value for {key}")
+                if key == "display_name":
+                    value = value.strip()
+                    if len(value) > 40:
+                        raise ValueError("The name can have at most 40 characters.")
                 if key == "brightness" and not -1 <= value <= 100:
                     raise ValueError("Brightness must be between 0 and 100 (or -1 to leave it unchanged).")
                 db.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

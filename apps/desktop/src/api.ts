@@ -19,7 +19,7 @@ export type HostLink = { keepalive?: 'ok' | 'error' | 'unavailable' | 'disabled'
 export type DeviceInfo = { Dversion?: string; DeviceType?: string; HardwareVersion?: string; at?: number };
 export type LcdLast = { ok: boolean; slots?: string[]; frames?: number; bytes?: number; acknowledged?: boolean; confirmation?: string; message: string; at: number; source: string };
 export type InputBackend = { session: string; desktop: string; backend: string | null; ready: boolean; socket: string | null; detail: string };
-export type Settings = { host_mode: boolean; log_keys: boolean; brightness: number };
+export type Settings = { host_mode: boolean; log_keys: boolean; brightness: number; display_name?: string };
 export type Status = {
   user?: { login: string; name: string };
   build: string; pid: number; connected: boolean; accessible: boolean;

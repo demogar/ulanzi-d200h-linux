@@ -192,12 +192,24 @@ export function SettingsPage({ status, dark, setDark, onImported, notify }: { st
     <div className="page-heading compact"><div><div className="eyebrow"><span className="eyebrow-line" />{t('settings.eyebrow')}</div><h1>{t('nav.settings')}</h1><p>{t('settings.subtitle')}</p></div></div>
     <div className="settings-grid">
       <div className="card"><div className="eyebrow">{t('settings.appearance')}</div><div className="theme-choice"><button className={`button ${dark ? 'primary' : 'secondary'}`} onClick={() => setDark(true)}><Moon size={15} /> {t('settings.dark')}</button><button className={`button ${!dark ? 'primary' : 'secondary'}`} onClick={() => setDark(false)}><Sun size={15} /> {t('settings.light')}</button></div><p className="muted-text">{t('settings.themeSaved')}</p><label className="field-label" htmlFor="language-select">{t('settings.language')}</label><select id="language-select" className="input" value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>{(Object.keys(LOCALES) as Locale[]).map((id) => <option key={id} value={id}>{LOCALES[id].label}</option>)}</select></div>
-      <BrightnessCard status={status} notify={notify} />
+      <NameCard status={status} notify={notify} /><BrightnessCard status={status} notify={notify} />
       <div className="card"><div className="eyebrow">{t('settings.backup')}</div><p className="muted-text">{t('settings.backup.text', { name: status?.profile?.name ?? '—' })}</p><div className="theme-choice"><button className="button secondary" disabled={exportProfile.isPending} onClick={() => exportProfile.mutate()}><Download size={15} /> {t('common.export')}</button><button className="button secondary" disabled={importProfile.isPending} onClick={() => fileInput.current?.click()}><Upload size={15} /> {t('common.import')}</button><input ref={fileInput} type="file" accept="application/json,.json" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) importProfile.mutate(file); e.target.value = ''; }} /></div></div>
       <div className="card"><div className="eyebrow">{t('settings.localService')}</div><dl className="info-list"><dt>API</dt><dd>http://127.0.0.1:8765 · PID {status?.pid ?? '—'} · build {status?.build ?? '—'}</dd><dt>Daemon</dt><dd>{status?.daemon.running ? `PID ${status.daemon.pid} · ${t('settings.mode')} ${status.daemon.mode ?? '—'} · build ${status.daemon.build ?? t('settings.oldBuild')}${status.daemon.stale ? ` (${t('settings.stale')})` : ''}` : t('settings.stopped')}</dd><dt>{t('settings.session')}</dt><dd>{status ? `${status.input_backend.session} · ${status.input_backend.desktop || '—'}` : '—'}</dd><dt>{t('settings.data')}</dt><dd>{t('settings.dataPath')}</dd></dl></div>
       <div className="card"><div className="eyebrow">{t('settings.commands')}</div><ul className="command-list">{commands.map(([command, text]) => <li key={command}><code>{command}</code><span>{text}</span></li>)}</ul></div>
     </div>
   </>;
+}
+
+function NameCard({ status, notify }: { status?: Status; notify: Notify }) {
+  const qc = useQueryClient();
+  const saved = status?.settings.display_name ?? '';
+  const [draft, setDraft] = useState<string | null>(null);
+  const save = useMutation({ mutationFn: (display_name: string) => api.saveSettings({ display_name }), onSuccess: (data) => { qc.invalidateQueries({ queryKey: ['status'] }); setDraft(null); notify(data.display_name ? t('settings.name.saved', { name: data.display_name }) : t('settings.name.cleared')); }, onError: (e: Error) => notify(e.message) });
+  const commit = () => { if (draft !== null && draft.trim() !== saved) save.mutate(draft.trim()); else setDraft(null); };
+  return <div className="card"><div className="eyebrow">{t('settings.name')}</div>
+    <p className="muted-text">{t('settings.name.text')}</p>
+    <input className="input" maxLength={40} value={draft ?? saved} placeholder={t('settings.name.placeholder')} disabled={save.isPending} aria-label={t('settings.name')} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setDraft(null); }} />
+  </div>;
 }
 
 function BrightnessCard({ status, notify }: { status?: Status; notify: Notify }) {
