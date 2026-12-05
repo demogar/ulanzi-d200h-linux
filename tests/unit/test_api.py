@@ -1,6 +1,6 @@
 import isolation  # noqa: F401  (must precede deckforge imports)
 import asyncio
-import pwd
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -80,6 +80,11 @@ class PersistenceTests(unittest.TestCase):
         self.assertEqual(table["2_1"]["windows"], "Ctrl+Z")
 
 
+def account_of(login, gecos):
+    """The two fields of a pwd entry that local_user() reads."""
+    return SimpleNamespace(pw_name=login, pw_gecos=gecos)
+
+
 class StatusTests(unittest.TestCase):
     def test_stopped_daemon_is_never_reported_as_capturing(self):
         api.store.set_state("capture", {"state": "active", "message": "velho", "pid": 999999})
@@ -91,25 +96,25 @@ class StatusTests(unittest.TestCase):
 
 
     def test_status_names_the_local_user(self):
-        account = pwd.struct_passwd(("ana", "x", 1000, 1000, "Ana Souza,,,", "/home/ana", "/bin/zsh"))
+        account = account_of("ana", "Ana Souza,,,")
         with patch("deckforge.status.discover", return_value=[]), patch("deckforge.api.pwd.getpwuid", return_value=account):
             self.assertEqual(api.status()["user"], {"login": "ana", "name": "Ana Souza"})
 
     def test_user_without_a_name_has_an_empty_name(self):
         # the login is not a name: the editor then greets without one
-        account = pwd.struct_passwd(("demogar", "x", 1000, 1000, "", "/home/demogar", "/bin/zsh"))
+        account = account_of("demo", "")
         with patch("deckforge.status.discover", return_value=[]), patch("deckforge.api.pwd.getpwuid", return_value=account):
-            self.assertEqual(api.status()["user"], {"login": "demogar", "name": ""})
+            self.assertEqual(api.status()["user"], {"login": "demo", "name": ""})
 
     def test_name_set_in_settings_wins_over_the_account(self):
-        account = pwd.struct_passwd(("demogar", "x", 1000, 1000, "", "/home/demogar", "/bin/zsh"))
+        account = account_of("demo", "")
         api.update_settings(api.SettingsUpdate(display_name="  Demo  "))
         self.addCleanup(api.update_settings, api.SettingsUpdate(display_name=""))
         with patch("deckforge.status.discover", return_value=[]), patch("deckforge.api.pwd.getpwuid", return_value=account):
-            self.assertEqual(api.status()["user"], {"login": "demogar", "name": "Demo"})
+            self.assertEqual(api.status()["user"], {"login": "demo", "name": "Demo"})
 
     def test_blank_name_in_settings_falls_back_to_the_account(self):
-        account = pwd.struct_passwd(("ana", "x", 1000, 1000, "Ana Souza,,,", "/home/ana", "/bin/zsh"))
+        account = account_of("ana", "Ana Souza,,,")
         api.update_settings(api.SettingsUpdate(display_name="   "))
         with patch("deckforge.status.discover", return_value=[]), patch("deckforge.api.pwd.getpwuid", return_value=account):
             self.assertEqual(api.status()["user"]["name"], "Ana Souza")
