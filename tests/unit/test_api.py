@@ -1,5 +1,6 @@
 import isolation  # noqa: F401  (must precede deckforge imports)
 import asyncio
+import pwd
 import unittest
 from unittest.mock import patch
 
@@ -87,6 +88,16 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(status["runtime"]["capture"]["state"], "stopped")
         self.assertIn("build", status)
 
+
+    def test_status_names_the_local_user(self):
+        account = pwd.struct_passwd(("ana", "x", 1000, 1000, "Ana Souza,,,", "/home/ana", "/bin/zsh"))
+        with patch("deckforge.status.discover", return_value=[]), patch("deckforge.api.pwd.getpwuid", return_value=account):
+            self.assertEqual(api.status()["user"], {"login": "ana", "name": "Ana Souza"})
+
+    def test_user_without_full_name_falls_back_to_the_login(self):
+        account = pwd.struct_passwd(("demogar", "x", 1000, 1000, "", "/home/demogar", "/bin/zsh"))
+        with patch("deckforge.status.discover", return_value=[]), patch("deckforge.api.pwd.getpwuid", return_value=account):
+            self.assertEqual(api.status()["user"], {"login": "demogar", "name": "demogar"})
 
 class FakeSocket:
     def __init__(self, close_after):

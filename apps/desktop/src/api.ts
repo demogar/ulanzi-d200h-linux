@@ -21,6 +21,7 @@ export type LcdLast = { ok: boolean; slots?: string[]; frames?: number; bytes?: 
 export type InputBackend = { session: string; desktop: string; backend: string | null; ready: boolean; socket: string | null; detail: string };
 export type Settings = { host_mode: boolean; log_keys: boolean; brightness: number };
 export type Status = {
+  user?: { login: string; name: string };
   build: string; pid: number; connected: boolean; accessible: boolean;
   keyboard: { nodes: { path: string; readable: boolean }[]; readable: boolean };
   lcd_sync: { available: boolean; profile: string | null; reason: string | null; last: LcdLast | null };

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import asyncio
 import os
+import pwd
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -168,9 +169,15 @@ def hello():
     """What the hosted editor asks first: is DeckForge running here, and may it be used?"""
     return {"app": "deckforge", "version": __version__, "api": 1, "online_editor": store.settings()["online_editor"]}
 
+def local_user() -> dict[str, str]:
+    """Who the editor greets: the full name from the account (GECOS), or the login."""
+    account = pwd.getpwuid(os.getuid())
+    name = account.pw_gecos.split(",")[0].strip()
+    return {"login": account.pw_name, "name": name or account.pw_name}
+
 @app.get("/api/status")
 def status():
-    return collect_status(store)
+    return {**collect_status(store), "user": local_user()}
 
 @app.get("/api/profiles")
 def profiles(): return store.profiles()
